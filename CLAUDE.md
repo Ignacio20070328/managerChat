@@ -126,7 +126,13 @@ npm test                        # pruebas (sin base de datos ni internet)
 cd gestor-movil && npm install  # app: dependencias SOLO aquí, nunca en la raíz
 cp .env.example .env.local      # poner la IP del computador en EXPO_PUBLIC_API_URL
 npx expo start
+
+# APK para instalar en el teléfono (sin Expo Go), en gestor-movil/ y con una cuenta de Expo:
+npx eas-cli@latest login
+npx eas-cli@latest build -p android --profile preview   # perfil de eas.json: APK de distribución interna
 ```
+La dirección del servidor se puede escribir en la pantalla de inicio de sesión (queda guardada en el teléfono), así
+que la APK no queda atada a una IP; `.env.local` no se sube a los servidores de EAS.
 
 Después: en la app, **Productos** (cargar catálogo) y **Ajustes** (datos de transferencia).
 
@@ -179,7 +185,8 @@ Hecho:
 7. ✅ Rediseño de la app según la propuesta visual aprobada; genérica para cualquier rubro, color de marca configurable.
 
 Pendiente:
-- Sin HTTPS: en la wifi local la contraseña y el token viajan sin cifrar. Android bloquea HTTP en builds de release.
+- Sin HTTPS: en la wifi local la contraseña y el token viajan sin cifrar. Para la APK de pruebas se permite `http://`
+  con `expo-build-properties` (`android.usesCleartextTraffic: true` en `app.json`); quitarlo cuando haya HTTPS.
 - El límite de intentos vive en memoria y es por IP. Hay una sola contraseña compartida (sin usuarios).
 - Fotos de comprobantes en la **versión web** de la app: `Image` de react-native-web no envía cabeceras, así que
   no se verificó que carguen con el token en web (en Android/iOS sí se envían).

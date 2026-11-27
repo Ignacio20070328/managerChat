@@ -1,7 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
 
-import { pedirApi, SesionExpiradaError } from './api';
-import { borrarToken, guardarToken, leerToken } from './sesion';
+import { pedirApi, SesionExpiradaError, servidorActual, usarServidor } from './api';
+import { borrarToken, guardarServidor, guardarToken, leerServidor, leerToken } from './sesion';
 
 interface Sesion {
   token: string | null;
@@ -21,9 +21,12 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
   const [cargando, setCargando] = useState(true);
   const [aviso, setAviso] = useState<string | null>(null);
 
-  // Al abrir la app, recupera la sesión guardada (si existe)
+  // Al abrir la app, recupera el servidor y la sesión guardados (si existen)
   useEffect(() => {
-    leerToken()
+    leerServidor()
+      .then((guardado) => { if (guardado) usarServidor(guardado); })
+      .catch(() => {})
+      .then(leerToken)
       .then(setToken)
       .catch(() => setToken(null))
       .finally(() => setCargando(false));
@@ -37,6 +40,8 @@ export function ProveedorSesion({ children }: { children: ReactNode }) {
 
   const ingresar = useCallback(async (nuevoToken: string) => {
     await guardarToken(nuevoToken);
+    // El servidor con que se ingresó queda como el de esta app
+    await guardarServidor(servidorActual()).catch(() => {});
     setAviso(null);
     setToken(nuevoToken);
   }, []);

@@ -3,19 +3,29 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, TextInpu
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORES, FUENTES, s as ui, T } from '@/components/ui';
-import { login } from '@/lib/api';
+import { login, normalizarServidor, servidorActual, usarServidor } from '@/lib/api';
 
 // Antes de iniciar sesión todavía no se conoce el color elegido por el negocio
 const COLOR = '#a3133f';
 
 export function PantallaLogin({ alIngresar, aviso }: { alIngresar: (token: string) => void; aviso?: string | null }) {
   const [password, setPassword] = useState('');
+  // Dirección del servidor: se muestra sin "http://" para que sea más fácil de escribir
+  const [servidor, setServidor] = useState(servidorActual().replace(/^http:\/\//, ''));
+  const [verServidor, setVerServidor] = useState(!servidorActual());
   const [visible, setVisible] = useState(false);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const ingresar = async () => {
     if (!password || cargando) return;
+    const direccion = normalizarServidor(servidor);
+    if (!direccion) {
+      setVerServidor(true);
+      setError('Escribe la dirección del servidor: la IP del computador, por ejemplo 192.168.1.20');
+      return;
+    }
+    usarServidor(direccion);
     setCargando(true);
     setError(null);
     try {
@@ -68,6 +78,31 @@ export function PantallaLogin({ alIngresar, aviso }: { alIngresar: (token: strin
             <Ionicons name={visible ? 'eye-off-outline' : 'eye-outline'} size={22} color={COLORES.textoSuave} />
           </TouchableOpacity>
         </View>
+
+        {verServidor ? (
+          <>
+            <T variante="semi">Servidor</T>
+            <TextInput
+              style={ui.input}
+              value={servidor}
+              onChangeText={setServidor}
+              placeholder="IP del computador, ej. 192.168.1.20"
+              placeholderTextColor={COLORES.textoSuave}
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              editable={!cargando}
+              accessibilityLabel="Dirección del servidor"
+            />
+            <T variante="suave" estilo={{ fontSize: 12 }}>
+              El computador donde corre el servidor, en la misma red wifi. Si no escribes puerto, se usa el 3000.
+            </T>
+          </>
+        ) : (
+          <TouchableOpacity onPress={() => setVerServidor(true)} accessibilityRole="button" style={{ paddingVertical: 4 }}>
+            <T variante="suave" estilo={{ fontSize: 13, textDecorationLine: 'underline' }}>Servidor: {servidor} · cambiar</T>
+          </TouchableOpacity>
+        )}
 
         {error ? (
           <View style={{ flexDirection: 'row', gap: 6, alignItems: 'flex-start' }}>
