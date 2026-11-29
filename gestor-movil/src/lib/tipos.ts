@@ -80,7 +80,17 @@ export interface Configuracion {
   preguntas_frecuentes: string;
 }
 
-export type EstadoBot = 'iniciando' | 'esperando_qr' | 'conectado' | 'desconectado' | 'error_autenticacion' | 'desactivado';
+export type EstadoBot =
+  | 'iniciando' | 'esperando_qr' | 'conectado' | 'sin_vincular' | 'desconectado' | 'error_autenticacion' | 'desactivado';
+
+/** Estado de WhatsApp para vincularlo desde la app (GET /whatsapp). */
+export interface VinculacionWhatsApp {
+  estado: EstadoBot;
+  qr: string | null;      // imagen PNG (data URL) mientras se espera vincular
+  codigo: string | null;  // código para "Vincular con número de teléfono"
+  vence: string | null;   // hasta cuándo valen el QR y el código
+  numero: string | null;  // número conectado
+}
 
 export interface Resumen {
   porEstado: Record<EstadoPedido, number>;

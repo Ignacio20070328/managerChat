@@ -1,5 +1,7 @@
 const express = require('express');
-const { idValido } = require('../lib/errores');
+const QRCode = require('qrcode');
+const { conflicto, idValido } = require('../lib/errores');
+const { ErrorWhatsApp } = require('../bot/whatsapp');
 const pedidos = require('../servicios/pedidos');
 const clientes = require('../servicios/clientes');
 const productos = require('../servicios/productos');
@@ -15,6 +17,15 @@ const mensajes = require('../bot/mensajes');
  * @param bot { estado(): string, notificar(telefono, texto): Promise<boolean> }
  * @param ia  cadena de proveedores de IA (servicios/ia); por defecto la del .env
  */
+/** Estado de WhatsApp para la app; el QR va como imagen PNG (data URL) para mostrarlo sin librerías nativas. */
+async function estadoWhatsApp(bot) {
+    const v = bot.vinculacion();
+    return {
+        ...v,
+        qr: v.qr ? await QRCode.toDataURL(v.qr, { margin: 2, width: 320, errorCorrectionLevel: 'L' }) : null,
+    };
+}
+
 function crearRutas({ db, bot, ia = cadenaDesdeEntorno() }) {
     const r = express.Router();
 
@@ -94,6 +105,27 @@ function crearRutas({ db, bot, ia = cadenaDesdeEntorno() }) {
     r.put('/clientes/:id', async (req, res) => {
         res.json(await clientes.actualizar(db, idValido(req.params.id, 'ID de cliente'), req.body || {}));
     });
+
+    // --- WhatsApp del negocio: vincular (QR o código), reconectar y desvincular desde la app ---
+    const conBot = (accion) => async (req, res) => {
+        if (bot.estado() === 'desactivado') {
+            throw conflicto('WhatsApp está desactivado en el servidor (BOT_DESACTIVADO=1 en .env). Quita esa línea y reinicia el servicio.');
+        }
+        try {
+            await accion(req);
+        } catch (error) {
+            if (error instanceof ErrorWhatsApp) throw conflicto(error.message);
+            throw error;
+        }
+        res.json(await estadoWhatsApp(bot));
+    };
+
+    r.get('/whatsapp', async (req, res) => {
+        res.json(await estadoWhatsApp(bot));
+    });
+    r.post('/whatsapp/conectar', conBot(() => bot.conectar()));
+    r.post('/whatsapp/codigo', conBot((req) => bot.pedirCodigo(req.body?.telefono)));
+    r.post('/whatsapp/desvincular', conBot(() => bot.desvincular()));
 
     // --- Configuración del negocio ---
     r.get('/configuracion', async (req, res) => {

@@ -45,3 +45,84 @@ test('mensajes de grupos, estados o recibidos no pausan nada', async () => {
     await alCrearMensaje({ fromMe: false, to: CHAT, from: CHAT, body: 'hola' });
     assert.equal(asistente.estaPausado(TEL), false);
 });
+
+// --- Vincular WhatsApp desde la app (sin abrir el navegador: se simulan los eventos del cliente) ---
+const { ErrorWhatsApp } = require('../bot/whatsapp');
+
+function botDePrueba(opciones) {
+    const b = crearBot(null, opciones);
+    b.client.destroy = async () => {};
+    return b;
+}
+
+test('vincular: el QR y el plazo existen solo mientras se espera; al conectar desaparecen', () => {
+    const b = botDePrueba();
+    assert.equal(b.estado(), 'sin_vincular');
+    b.client.emit('qr', 'TEXTO-QR');
+    const v = b.vinculacion();
+    assert.equal(v.estado, 'esperando_qr');
+    assert.equal(v.qr, 'TEXTO-QR');
+    assert.ok(v.vence > new Date());
+    b.client.info = { wid: { user: '56912345678' } };
+    const r = silenciar();
+    try { b.client.emit('ready'); } finally { r(); }
+    assert.deepEqual(b.vinculacion(), { estado: 'conectado', qr: null, codigo: null, vence: null, numero: '56912345678' });
+});
+
+test('vincular: si nadie escanea a tiempo, se cierra el navegador y queda «sin vincular»', async () => {
+    const b = botDePrueba({ minutosParaVincular: 0.001 }); // 60 ms
+    let cerrado = false;
+    b.client.destroy = async () => { cerrado = true; };
+    b.client.emit('qr', 'TEXTO-QR');
+    const r = silenciar();
+    try { await new Promise((listo) => setTimeout(listo, 150)); } finally { r(); }
+    assert.equal(b.estado(), 'sin_vincular');
+    assert.equal(b.vinculacion().qr, null);
+    assert.ok(cerrado);
+});
+
+test('código de vinculación: valida el número, exige estar esperando y limita la frecuencia', async () => {
+    const b = botDePrueba();
+    await assert.rejects(b.pedirCodigo('56912345678'), (e) => e instanceof ErrorWhatsApp && /Vincular WhatsApp/.test(e.message));
+    b.client.emit('qr', 'TEXTO-QR');
+    await assert.rejects(b.pedirCodigo('123'), /código de país/);
+    const pedidos = [];
+    b.client.requestPairingCode = async (numero) => { pedidos.push(numero); return 'ABCD1234'; };
+    assert.equal(await b.pedirCodigo('+56 9 1234 5678'), 'ABCD1234');
+    assert.deepEqual(pedidos, ['56912345678']);
+    assert.equal(b.vinculacion().codigo, 'ABCD1234');
+    await assert.rejects(b.pedirCodigo('56912345678'), /Espera unos segundos/);
+});
+
+test('desvincular: solo con WhatsApp conectado; después queda «sin vincular» con un cliente nuevo', async () => {
+    const b = botDePrueba();
+    await assert.rejects(b.desvincular(), /no está conectado/);
+    const r = silenciar();
+    try {
+        b.client.emit('ready');
+        const anterior = b.client;
+        let cerroSesion = false;
+        anterior.logout = async () => { cerroSesion = true; };
+        await b.desvincular();
+        assert.ok(cerroSesion);
+        assert.notEqual(b.client, anterior);
+    } finally { r(); }
+    assert.equal(b.estado(), 'sin_vincular');
+    assert.equal(await b.notificar(TEL, 'hola'), false);
+});
+
+test('al desconectarse por LOGOUT queda «sin vincular»; por otra causa, «desconectado»', () => {
+    const r = silenciar();
+    try {
+        const a = botDePrueba();
+        a.client.emit('ready');
+        a.client.emit('disconnected', 'LOGOUT');
+        assert.equal(a.estado(), 'sin_vincular');
+        const b = botDePrueba();
+        b.client.emit('ready');
+        b.client.emit('disconnected', 'NAVIGATION');
+        assert.equal(b.estado(), 'desconectado');
+    } finally {
+        r();
+    }
+});

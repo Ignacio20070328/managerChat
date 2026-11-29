@@ -9,18 +9,27 @@ const asistente = require('../servicios/asistente');
 const clientes = require('../servicios/clientes');
 
 const SEGUNDOS_RECONOCER_ENVIO = 60; // ventana para reconocer un mensaje propio como enviado por el bot
+// Sin vincular, el navegador queda abierto mostrando el QR solo este tiempo (luego se cierra: la app lo vuelve a pedir)
+const MINUTOS_PARA_VINCULAR = 5;
+const SEGUNDOS_ENTRE_CODIGOS = 30;
+
+/** Error que la API muestra tal cual (ver rutas: /whatsapp). */
+class ErrorWhatsApp extends Error {}
 
 /**
  * Crea el bot de WhatsApp. No se conecta hasta llamar a iniciar().
- * @returns {{ iniciar(): Promise<void>, estado(): string, notificar(telefono, texto): Promise<boolean>, client }}
+ * Estados: iniciando → esperando_qr → conectado; sin_vincular (nunca se vinculó, se desvinculó o venció el QR),
+ * desconectado, error_autenticacion.
+ * @returns {{ iniciar, conectar, pedirCodigo, desvincular, vinculacion, estado, notificar, client }}
  */
-function crearBot(db) {
-    const client = new Client({
-        authStrategy: new LocalAuth(),
-    });
-
-    // iniciando → esperando_qr → conectado | desconectado | error_autenticacion
-    let estado = 'iniciando';
+function crearBot(db, { minutosParaVincular = MINUTOS_PARA_VINCULAR } = {}) {
+    let client = null;
+    let estado = 'sin_vincular';
+    let qr = null;              // texto del QR vigente (solo en esperando_qr)
+    let codigo = null;          // código para "Vincular con número de teléfono"
+    let venceVinculacion = null;
+    let temporizador = null;
+    let ultimoCodigo = 0;
 
     // Textos que el bot está por enviar, por chat. Sirve para distinguir, entre los mensajes
     // propios, los que mandó el bot de los que el dueño escribió a mano.
@@ -129,29 +138,8 @@ function crearBot(db) {
         }
     }
 
-    client.on('qr', (qr) => {
-        estado = 'esperando_qr';
-        qrcode.generate(qr, { small: true });
-        console.log('Escanea este QR con tu celular en "Dispositivos Vinculados"');
-    });
-
-    client.on('ready', () => {
-        estado = 'conectado';
-        console.log('¡Bot de WhatsApp conectado y listo para recibir comprobantes!');
-    });
-
-    client.on('auth_failure', (mensaje) => {
-        estado = 'error_autenticacion';
-        console.error('Falló la autenticación de WhatsApp. Borra la carpeta .wwebjs_auth y vuelve a escanear el QR.', mensaje);
-    });
-
-    client.on('disconnected', (motivo) => {
-        estado = 'desconectado';
-        console.error(`El bot de WhatsApp se desconectó (${motivo}). Reinicia el servidor para reconectarlo.`);
-    });
-
     // Mensajes propios: si el dueño escribió a mano en un chat, el asistente de IA se calla ahí un rato
-    client.on('message_create', async (msg) => {
+    async function alCrearMensaje(msg) {
         if (!msg.fromMe) return;
         const chatId = msg.to;
         if (!chatId || !(chatId.endsWith('@c.us') || chatId.endsWith('@lid'))) return;
@@ -163,21 +151,142 @@ function crearBot(db) {
         } catch (error) {
             console.warn('No se pudo pausar el asistente:', error.message);
         }
-    });
+    }
 
-    client.on('message', async (msg) => {
+    async function alRecibirMensaje(msg) {
         if (!esChatIndividual(msg)) return;
         // Sin el contenido: solo de quién y de qué tipo (para diagnosticar sin guardar conversaciones)
         console.log(`Mensaje recibido (${msg.type}) de ${msg.from.replace(/^(\d{4})\d+(\d{2})@/, '$1…$2@')}`);
         if (msg.hasMedia && msg.type === 'image') return manejarComprobante(msg);
         if (msg.type === 'chat') return manejarTexto(msg);
-    });
+    }
+
+    function limpiarVinculacion() {
+        qr = null;
+        codigo = null;
+        venceVinculacion = null;
+        clearTimeout(temporizador);
+        temporizador = null;
+    }
+
+    /** Cierra el navegador de WhatsApp (sin borrar la sesión guardada). */
+    async function cerrarCliente() {
+        limpiarVinculacion();
+        const anterior = client;
+        if (!anterior) return;
+        anterior.removeAllListeners();
+        await anterior.destroy().catch(() => {});
+    }
+
+    /** Da MINUTOS_PARA_VINCULAR desde ahora para escanear el QR o escribir el código; si no, cierra el navegador. */
+    function plazoParaVincular() {
+        clearTimeout(temporizador);
+        venceVinculacion = new Date(Date.now() + minutosParaVincular * 60_000);
+        temporizador = setTimeout(async () => {
+            if (estado !== 'esperando_qr') return;
+            console.log('WhatsApp: venció el tiempo para vincular. Se puede volver a pedir desde Ajustes en la app.');
+            await cerrarCliente();
+            estado = 'sin_vincular';
+        }, minutosParaVincular * 60_000);
+        temporizador.unref?.();
+    }
+
+    function crearCliente() {
+        const nuevo = new Client({ authStrategy: new LocalAuth(), deviceName: 'Gestor de pedidos' });
+
+        nuevo.on('qr', (texto) => {
+            if (estado !== 'esperando_qr') plazoParaVincular();
+            estado = 'esperando_qr';
+            qr = texto;
+            if (process.stdout.isTTY) {
+                qrcode.generate(texto, { small: true });
+                console.log('Escanea este QR en "Dispositivos vinculados", o vincula desde Ajustes en la app');
+            }
+        });
+
+        nuevo.on('code', (texto) => { codigo = texto; });
+
+        nuevo.on('ready', () => {
+            limpiarVinculacion();
+            estado = 'conectado';
+            console.log('¡Bot de WhatsApp conectado y listo para recibir comprobantes!');
+        });
+
+        nuevo.on('auth_failure', (mensaje) => {
+            estado = 'error_autenticacion';
+            console.error('Falló la autenticación de WhatsApp. Vuelve a vincular desde Ajustes en la app.', mensaje);
+        });
+
+        nuevo.on('disconnected', (motivo) => {
+            limpiarVinculacion();
+            // LOGOUT: se desvinculó desde el teléfono (la sesión ya no sirve)
+            estado = motivo === 'LOGOUT' ? 'sin_vincular' : 'desconectado';
+            console.error(`El bot de WhatsApp se desconectó (${motivo}). Se puede reconectar desde Ajustes en la app.`);
+            cerrarCliente();
+        });
+
+        nuevo.on('message_create', alCrearMensaje);
+        nuevo.on('message', alRecibirMensaje);
+        return nuevo;
+    }
+
+    client = crearCliente();
+
+    /** Abre WhatsApp: con sesión guardada se conecta solo; si no, queda esperando el QR o el código. */
+    async function conectar() {
+        if (['conectado', 'iniciando', 'esperando_qr'].includes(estado)) return;
+        await cerrarCliente();
+        client = crearCliente();
+        estado = 'iniciando';
+        client.initialize().catch((error) => {
+            console.error('No se pudo iniciar el bot de WhatsApp:', error);
+            if (estado === 'iniciando' || estado === 'esperando_qr') estado = 'desconectado';
+        });
+    }
 
     return {
-        client,
+        get client() { return client; },
         estado: () => estado,
 
-        iniciar: () => client.initialize(),
+        iniciar: conectar,
+        conectar,
+
+        /** Datos para vincular desde la app: QR vigente, código pedido y hasta cuándo valen. */
+        vinculacion() {
+            return {
+                estado,
+                qr: estado === 'esperando_qr' ? qr : null,
+                codigo: estado === 'esperando_qr' ? codigo : null,
+                vence: estado === 'esperando_qr' ? venceVinculacion : null,
+                numero: estado === 'conectado' ? client?.info?.wid?.user ?? null : null,
+            };
+        },
+
+        /**
+         * Pide a WhatsApp un código de 8 caracteres para "Vincular con número de teléfono"
+         * (sirve en el mismo teléfono que muestra la app, donde no se puede escanear el QR).
+         */
+        async pedirCodigo(telefono) {
+            const numero = String(telefono ?? '').replace(/\D/g, '');
+            if (!/^\d{8,15}$/.test(numero)) throw new ErrorWhatsApp('Escribe el número del WhatsApp del negocio con código de país, por ejemplo 56912345678');
+            if (estado !== 'esperando_qr') throw new ErrorWhatsApp('Primero toca «Vincular WhatsApp» y espera a que aparezca el QR');
+            if (Date.now() - ultimoCodigo < SEGUNDOS_ENTRE_CODIGOS * 1000) throw new ErrorWhatsApp('Espera unos segundos antes de pedir otro código');
+            ultimoCodigo = Date.now();
+            codigo = await client.requestPairingCode(numero);
+            plazoParaVincular(); // el código vale unos minutos: se da el plazo completo desde ahora
+            return codigo;
+        },
+
+        /** Cierra la sesión del número en este servidor (deja de recibir mensajes hasta vincular otra vez). */
+        async desvincular() {
+            if (estado !== 'conectado') throw new ErrorWhatsApp('WhatsApp no está conectado');
+            const actual = client;
+            actual.removeAllListeners();
+            estado = 'sin_vincular';
+            client = crearCliente();
+            await actual.logout().catch((error) => console.warn('WhatsApp: error al desvincular:', error.message));
+            console.log('WhatsApp desvinculado desde la app');
+        },
 
         /** Envía un aviso al cliente. Devuelve false (sin lanzar) si no se pudo. */
         async notificar(telefono, texto) {
@@ -195,4 +304,4 @@ function crearBot(db) {
     };
 }
 
-module.exports = { crearBot };
+module.exports = { ErrorWhatsApp, MINUTOS_PARA_VINCULAR, crearBot };

@@ -31,7 +31,7 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 | `servicios/asistente.js` | Asistente de IA de WhatsApp: arma el contexto (catálogo, datos del negocio, pedidos del cliente), limita, pausa y verifica montos y códigos antes de responder. |
 | `pruebas/` | `npm test` (`node --test`): sin base de datos ni internet (IA simulada, NVIDIA imitado por un servidor local). `pruebas/manual/` usa la IA real con un cliente de ejemplo. |
 | `config/carpetas.js` | `CARPETA_UPLOADS` (fotos de comprobantes). |
-| `bot/whatsapp.js` | `crearBot(db)`: eventos de `whatsapp-web.js` (no oficial), estado de conexión y `notificar(telefono, texto)`. Instalado desde el commit oficial `38eb45b` (fix del QR tras el cambio de WhatsApp Web del 2026-11-23, PR #201990); volver a la versión de npm cuando se publique (> 1.34.8). |
+| `bot/whatsapp.js` | `crearBot(db)`: eventos de `whatsapp-web.js` (no oficial), estado de conexión, `notificar(telefono, texto)` y vinculación desde la app: `conectar()`, `pedirCodigo(telefono)` («Vincular con número de teléfono», sirve en el mismo teléfono que muestra la app), `desvincular()` y `vinculacion()` (QR, código, vencimiento). Sin vincular, el navegador se cierra a los 5 min (`MINUTOS_PARA_VINCULAR`). Instalado desde el commit oficial `38eb45b` (fix del QR tras el cambio de WhatsApp Web del 2026-11-23, PR #201990); volver a la versión de npm cuando se publique (> 1.34.8). |
 | `bot/conversacion.js` | `procesarTexto(db, telefono, texto)` → respuesta o `null`. No depende de WhatsApp. |
 | `bot/comprobantes.js` | Valida la imagen y la registra con el pedido en una transacción (archivo + fila, todo o nada). |
 | `bot/mensajes.js` | **Todos** los textos que reciben los clientes. |
@@ -77,6 +77,8 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 | GET/POST/PUT | `/api/productos`, `/api/productos/:id` | Catálogo (activos primero, luego por nombre: ese orden numera el menú del bot). |
 | GET/PUT | `/api/configuracion` | Nombre del negocio, datos de transferencia y color de marca (+ `colores_disponibles`). |
 | GET | `/api/resumen` | Conteo por estado, pendientes por sugerencia de la IA, productos activos, ventas de 7 días por día local (`ZONA_HORARIA`, por defecto America/Santiago), productos más vendidos (30 días), estado del bot e `ia: { activa, proveedores }`. |
+| GET | `/api/whatsapp` | `{ estado, qr, codigo, vence, numero }`; el QR va como PNG (data URL), nunca su texto. |
+| POST | `/api/whatsapp/conectar` · `/codigo` `{ telefono }` · `/desvincular` | Vincular o reconectar, pedir el código de 8 caracteres (máx. uno cada 30 s) y desvincular. 409 con mensaje si no corresponde o si `BOT_DESACTIVADO=1`. |
 | GET | `/uploads/<archivo>` | Foto del comprobante (con token). |
 
 ### Bot (solo chats individuales; ignora grupos, estados y mensajes propios)
@@ -121,7 +123,7 @@ cp .env.example .env            # completar contraseñas de la BD (comando para 
 npm install                     # backend, en la RAÍZ
 npm run crear-password          # contraseña de acceso a la app (se guarda solo su hash)
 docker compose up -d            # MySQL 8 solo en 127.0.0.1:3306, crea tablas y usuario gestor_app
-npm start                       # API + bot (pide escanear el QR). npm run dev: reinicia al guardar.
+npm start                       # API + bot (vincular en Ajustes de la app, o el QR en la terminal). npm run dev: reinicia al guardar.
 npm run api                     # solo la API, SIN WhatsApp (para trabajar en la app)
 npm run demo:cargar             # datos de ejemplo (pedidos en todas las etapas, comprobantes, análisis IA simulado)
 npm run demo:borrar             # borra SOLO los de ejemplo (teléfonos 5690000…, productos "(ejemplo)")

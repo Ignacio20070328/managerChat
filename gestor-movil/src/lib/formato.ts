@@ -40,9 +40,10 @@ export const NOMBRE_ESTADO: Record<EstadoPedido, string> = {
 export const TEXTO_ESTADO_BOT: Record<EstadoBot, { texto: string; textoCorto: string; color: string }> = {
   conectado: { texto: 'Conectado y recibiendo mensajes', textoCorto: 'WhatsApp conectado', color: '#1a7f37' },
   iniciando: { texto: 'Iniciando…', textoCorto: 'WhatsApp iniciando…', color: '#8a5a00' },
-  esperando_qr: { texto: 'Esperando que se escanee el QR en el servidor', textoCorto: 'WhatsApp: falta escanear el QR', color: '#8a5a00' },
-  desconectado: { texto: 'Desconectado: reinicia el servidor', textoCorto: 'WhatsApp desconectado', color: '#b42318' },
-  error_autenticacion: { texto: 'Error de sesión: vuelve a vincular WhatsApp', textoCorto: 'WhatsApp: error de sesión', color: '#b42318' },
+  esperando_qr: { texto: 'Esperando que se vincule (Ajustes)', textoCorto: 'WhatsApp: falta vincular', color: '#8a5a00' },
+  sin_vincular: { texto: 'Sin vincular: vincúlalo en Ajustes', textoCorto: 'WhatsApp sin vincular', color: '#8a5a00' },
+  desconectado: { texto: 'Desconectado: reconéctalo en Ajustes', textoCorto: 'WhatsApp desconectado', color: '#b42318' },
+  error_autenticacion: { texto: 'Error de sesión: vuelve a vincularlo en Ajustes', textoCorto: 'WhatsApp: error de sesión', color: '#b42318' },
   desactivado: { texto: 'Desactivado en el servidor (BOT_DESACTIVADO=1)', textoCorto: 'WhatsApp desactivado', color: '#6b6266' },
 };
 

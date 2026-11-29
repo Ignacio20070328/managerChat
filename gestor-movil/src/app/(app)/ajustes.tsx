@@ -4,11 +4,12 @@ import { Ionicons } from '@expo/vector-icons';
 import Constants from 'expo-constants';
 
 import { Boton, COLORES, Encabezado, EstadoCarga, Pantalla, s as ui, T, Tarjeta } from '@/components/ui';
+import { VincularWhatsApp } from '@/components/vincular-whatsapp';
 import { useDatos } from '@/hooks/use-datos';
 import { SesionExpiradaError, servidorActual } from '@/lib/api';
 import { useNegocio } from '@/lib/contexto-negocio';
 import { useSesion } from '@/lib/contexto-sesion';
-import { avisar, confirmar, TEXTO_ESTADO_BOT } from '@/lib/formato';
+import { avisar, confirmar } from '@/lib/formato';
 import type { Configuracion, Resumen } from '@/lib/tipos';
 
 export default function Ajustes() {
@@ -19,7 +20,6 @@ export default function Ajustes() {
   const salir = async () => {
     if (await confirmar('Cerrar sesión', '¿Quieres salir de la app en este teléfono?', 'Salir')) cerrarSesion();
   };
-  const bot = resumen.datos ? TEXTO_ESTADO_BOT[resumen.datos.bot] : null;
   const ia = resumen.datos?.ia;
 
   return (
@@ -46,13 +46,7 @@ export default function Ajustes() {
         </EstadoCarga>
 
         <T variante="etiqueta" estilo={{ marginTop: 8 }}>Conexiones</T>
-        <Tarjeta estilo={s.filaEstado}>
-          <Ionicons name="logo-whatsapp" size={26} color={bot?.color ?? COLORES.textoSuave} />
-          <View style={{ flex: 1 }}>
-            <T variante="fuerte">Bot de WhatsApp</T>
-            <T estilo={{ fontSize: 14, color: bot?.color ?? COLORES.textoSuave }}>{bot?.texto ?? 'Consultando…'}</T>
-          </View>
-        </Tarjeta>
+        <VincularWhatsApp />
         <Tarjeta estilo={s.filaEstado}>
           <Ionicons name="sparkles" size={24} color={ia?.activa ? COLORES.verde : COLORES.textoSuave} />
           <View style={{ flex: 1 }}>

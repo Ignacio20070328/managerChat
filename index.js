@@ -26,7 +26,18 @@ const origenesCors = (process.env.CORS_ORIGINS || '')
 // BOT_DESACTIVADO=1 levanta solo la API, sin conectar WhatsApp (útil para
 // trabajar en la app sin escanear el QR). Los avisos a clientes no se envían.
 const botDesactivado = process.env.BOT_DESACTIVADO === '1';
-const botApagado = { estado: () => 'desactivado', notificar: async () => false, iniciar: async () => {} };
+const botApagado = {
+    estado: () => 'desactivado',
+    vinculacion: () => ({ estado: 'desactivado', qr: null, codigo: null, vence: null, numero: null }),
+    notificar: async () => false,
+    iniciar: async () => {},
+};
+
+// whatsapp-web.js a veces deja promesas rechazadas sin manejar (p. ej. si la página navega mientras se cierra el
+// navegador). Node terminaría el proceso y con él la API: se registran y el servidor sigue funcionando.
+process.on('unhandledRejection', (motivo) => {
+    console.error('Error sin manejar (el servidor sigue funcionando):', motivo instanceof Error ? motivo.message : motivo);
+});
 
 (async () => {
     await prepararCarpeta();
