@@ -3,15 +3,15 @@ import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, TextInpu
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORES, FUENTES, s as ui, T } from '@/components/ui';
-import { login, normalizarServidor, servidorActual, usarServidor } from '@/lib/api';
+import { login, normalizarServidor, servidorActual, servidorParaMostrar, usarServidor } from '@/lib/api';
 
 // Antes de iniciar sesión todavía no se conoce el color elegido por el negocio
 const COLOR = '#a3133f';
 
 export function PantallaLogin({ alIngresar, aviso }: { alIngresar: (token: string) => void; aviso?: string | null }) {
   const [password, setPassword] = useState('');
-  // Dirección del servidor: se muestra sin "http://" para que sea más fácil de escribir
-  const [servidor, setServidor] = useState(servidorActual().replace(/^http:\/\//, ''));
+  // Dirección del servidor: se muestra sin lo que se completa solo (protocolo y puerto por defecto)
+  const [servidor, setServidor] = useState(servidorParaMostrar(servidorActual()));
   const [verServidor, setVerServidor] = useState(!servidorActual());
   const [visible, setVisible] = useState(false);
   const [cargando, setCargando] = useState(false);
@@ -22,7 +22,7 @@ export function PantallaLogin({ alIngresar, aviso }: { alIngresar: (token: strin
     const direccion = normalizarServidor(servidor);
     if (!direccion) {
       setVerServidor(true);
-      setError('Escribe la dirección del servidor: la IP del computador, por ejemplo 192.168.1.20');
+      setError('Escribe la dirección del servidor, por ejemplo tunegocio.duckdns.org');
       return;
     }
     usarServidor(direccion);
@@ -86,7 +86,7 @@ export function PantallaLogin({ alIngresar, aviso }: { alIngresar: (token: strin
               style={ui.input}
               value={servidor}
               onChangeText={setServidor}
-              placeholder="IP del computador, ej. 192.168.1.20"
+              placeholder="Ej: tunegocio.duckdns.org"
               placeholderTextColor={COLORES.textoSuave}
               autoCapitalize="none"
               autoCorrect={false}
@@ -95,7 +95,7 @@ export function PantallaLogin({ alIngresar, aviso }: { alIngresar: (token: strin
               accessibilityLabel="Dirección del servidor"
             />
             <T variante="suave" estilo={{ fontSize: 12 }}>
-              El computador donde corre el servidor, en la misma red wifi. Si no escribes puerto, se usa el 3000.
+              La dirección de tu servidor, por ejemplo tunegocio.duckdns.org. La app se conecta siempre con HTTPS.
             </T>
           </>
         ) : (

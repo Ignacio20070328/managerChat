@@ -138,7 +138,22 @@ npx eas-cli@latest login
 npx eas-cli@latest build -p android --profile preview   # perfil de eas.json: APK de distribución interna
 ```
 La dirección del servidor se puede escribir en la pantalla de inicio de sesión (queda guardada en el teléfono), así
-que la APK no queda atada a una IP; `.env.local` no se sube a los servidores de EAS.
+que la APK no queda atada a una IP; `.env.local` no se sube a los servidores de EAS. Sin protocolo, un dominio se
+completa con `https://` y una IP local con `http://…:3000`. **La APK (release) solo acepta HTTPS**: para probar contra el
+computador por wifi usar `npx expo start` (desarrollo). APK local sin EAS: `npx expo prebuild -p android` y en
+`android/`: `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a` (firmada con la clave de depuración:
+solo para pruebas, no para Play Store).
+
+### Publicar en un servidor (probado en Ubuntu 24.04, AWS Lightsail)
+- Igual que la puesta en marcha (`.env` con `IA_SOLO_DEMO=1`, `crear-password`, `docker compose up -d`), y el proceso
+  como servicio **systemd** (`ExecStart=… node index.js`, `Restart=always`, `User=` sin privilegios). Logs:
+  `journalctl -u <servicio> -f -o cat`. `BOT_DESACTIVADO=1` en `.env` si aún no se vincula WhatsApp.
+- **HTTPS con Caddy** delante (`reverse_proxy localhost:3000`, certificado automático) y un dominio (DuckDNS sirve).
+  Firewall: solo 22, 80 (lo usa Caddy para el certificado) y 443; **nunca abrir el 3000**. `app.js` usa
+  `trust proxy 'loopback'` para que el límite de intentos de login vea la IP real del cliente.
+- Chrome de puppeteer en Ubuntu ≥ 23.10: «No usable sandbox» → perfil de AppArmor con `userns` para
+  `~/.cache/puppeteer/chrome/linux-*/chrome-linux64/chrome` (no usar `--no-sandbox`).
+- Al pegar comandos por SSH, los heredocs pueden romperse: preferir `printf '%s\n' … | sudo tee archivo`.
 
 Después: en la app, **Productos** (cargar catálogo) y **Ajustes** (datos de transferencia).
 
@@ -191,8 +206,8 @@ Hecho:
 7. ✅ Rediseño de la app según la propuesta visual aprobada; genérica para cualquier rubro, color de marca configurable.
 
 Pendiente:
-- Sin HTTPS: en la wifi local la contraseña y el token viajan sin cifrar. Para la APK de pruebas se permite `http://`
-  con `expo-build-properties` (`android.usesCleartextTraffic: true` en `app.json`); quitarlo cuando haya HTTPS.
+- En desarrollo (wifi local, `http://`) la contraseña y el token viajan sin cifrar; el servidor publicado usa HTTPS y
+  la APK no permite `http://`.
 - El límite de intentos vive en memoria y es por IP. Hay una sola contraseña compartida (sin usuarios).
 - Fotos de comprobantes en la **versión web** de la app: `Image` de react-native-web no envía cabeceras, así que
   no se verificó que carguen con el token en web (en Android/iOS sí se envían).

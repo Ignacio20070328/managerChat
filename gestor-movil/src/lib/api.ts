@@ -1,16 +1,29 @@
 const PUERTO_POR_DEFECTO = 3000;
 
+/** IP o "localhost": un computador en la red local, sin certificado (http y puerto 3000). */
+const esDireccionLocal = (host: string) => /^(\d{1,3}(\.\d{1,3}){3}|localhost)$/i.test(host);
+
 /**
- * "192.168.1.20" → "http://192.168.1.20:3000". Acepta la dirección con o sin http:// y puerto.
- * Devuelve '' si no parece una dirección válida.
+ * Completa la dirección del servidor. Sin protocolo:
+ * - una IP de la red local → "http://192.168.1.20:3000" (desarrollo con el computador)
+ * - un dominio → "https://tunegocio.duckdns.org" (servidor publicado con HTTPS)
+ * Acepta también la dirección completa, con protocolo y puerto. Devuelve '' si no parece una dirección válida.
  */
 export function normalizarServidor(texto: string): string {
   const limpio = texto.trim().replace(/\/+$/, '');
   const partes = /^(https?:\/\/)?([a-z0-9.-]+)(:\d{1,5})?$/i.exec(limpio);
   if (!partes) return '';
-  const protocolo = (partes[1] ?? 'http://').toLowerCase();
-  const puerto = partes[3] ?? (protocolo === 'http://' ? `:${PUERTO_POR_DEFECTO}` : '');
-  return `${protocolo}${partes[2]}${puerto}`;
+  const host = partes[2].toLowerCase();
+  const protocolo = (partes[1] ?? (esDireccionLocal(host) ? 'http://' : 'https://')).toLowerCase();
+  const puerto = partes[3] ?? (protocolo === 'http://' && esDireccionLocal(host) ? `:${PUERTO_POR_DEFECTO}` : '');
+  return `${protocolo}${host}${puerto}`;
+}
+
+/** La dirección como se escribe en la pantalla de inicio: sin lo que normalizarServidor agrega solo. */
+export function servidorParaMostrar(direccion: string): string {
+  const sinProtocolo = direccion.replace(/^https?:\/\//, '');
+  const corta = sinProtocolo.replace(new RegExp(`:${PUERTO_POR_DEFECTO}$`), '');
+  return normalizarServidor(corta) === direccion ? corta : direccion;
 }
 
 // Dirección del servidor. Por defecto la de gestor-movil/.env.local (EXPO_PUBLIC_API_URL, ver .env.example);
@@ -33,7 +46,7 @@ export class ErrorDeApi extends Error {
   }
 }
 
-const SIN_CONEXION = 'No se pudo conectar con el servidor. Revisa que esté encendido y que estés en la misma red.';
+const SIN_CONEXION = 'No se pudo conectar con el servidor. Revisa la dirección y tu conexión a internet.';
 
 export async function login(password: string): Promise<string> {
   let respuesta: Response;
