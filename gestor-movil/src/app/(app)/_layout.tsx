@@ -18,6 +18,8 @@ const SECCIONES: { name: string; titulo: string; icono: NombreIcono; contador?: 
   { name: 'index', titulo: 'Inicio', icono: 'home-outline' },
   { name: 'comprobantes', titulo: 'Comprobantes', icono: 'receipt-outline', contador: 'Pendiente' },
   { name: 'ventas', titulo: 'Ventas y entregas', icono: 'bag-check-outline', contador: 'Aprobado' },
+  { name: 'clientes', titulo: 'Clientes', icono: 'people-outline' },
+  { name: 'posibles', titulo: 'Posibles compradores', icono: 'person-add-outline' },
   { name: 'estadisticas', titulo: 'Estadísticas', icono: 'bar-chart-outline' },
   { name: 'productos', titulo: 'Productos', icono: 'pricetags-outline' },
   { name: 'ajustes', titulo: 'Ajustes', icono: 'settings-outline' },

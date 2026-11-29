@@ -13,8 +13,14 @@ CREATE TABLE IF NOT EXISTS Clientes (
     id_cliente      INT UNSIGNED  NOT NULL AUTO_INCREMENT,
     telefono        VARCHAR(32)   NOT NULL,
     nombre_completo VARCHAR(120)  NOT NULL DEFAULT 'Cliente Nuevo',
+    -- Lo que el dueño anota del cliente; si cambió el nombre, el de WhatsApp ya no lo reemplaza
+    nota            VARCHAR(500)  NULL,
+    nombre_editado  TINYINT(1)    NOT NULL DEFAULT 0,
     fecha_registro  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- Última vez que interactuó con el bot (posibles compradores: escribieron y no pidieron)
+    fecha_ultimo_mensaje DATETIME NULL,
     PRIMARY KEY (id_cliente),
+    INDEX idx_clientes_ultimo_mensaje (fecha_ultimo_mensaje),
     -- Un cliente por teléfono: evita duplicados si llegan dos mensajes a la vez
     UNIQUE KEY uq_clientes_telefono (telefono)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

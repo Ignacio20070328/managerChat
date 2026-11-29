@@ -1,6 +1,7 @@
 const express = require('express');
 const { idValido } = require('../lib/errores');
 const pedidos = require('../servicios/pedidos');
+const clientes = require('../servicios/clientes');
 const productos = require('../servicios/productos');
 const configuracion = require('../servicios/configuracion');
 const resumen = require('../servicios/resumen');
@@ -75,6 +76,23 @@ function crearRutas({ db, bot, ia = cadenaDesdeEntorno() }) {
 
     r.put('/productos/:id', async (req, res) => {
         res.json(await productos.actualizar(db, idValido(req.params.id, 'ID de producto'), req.body || {}));
+    });
+
+    // --- Clientes (calificación, notas y posibles compradores) ---
+    r.get('/clientes', async (req, res) => {
+        res.json(await clientes.listar(db));
+    });
+
+    r.get('/clientes/posibles', async (req, res) => {
+        res.json(await clientes.posiblesCompradores(db));
+    });
+
+    r.get('/clientes/:id', async (req, res) => {
+        res.json(await clientes.obtener(db, idValido(req.params.id, 'ID de cliente')));
+    });
+
+    r.put('/clientes/:id', async (req, res) => {
+        res.json(await clientes.actualizar(db, idValido(req.params.id, 'ID de cliente'), req.body || {}));
     });
 
     // --- Configuración del negocio ---

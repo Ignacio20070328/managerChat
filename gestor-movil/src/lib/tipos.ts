@@ -93,3 +93,46 @@ export interface Resumen {
   bot: EstadoBot;
   ia: { activa: boolean; proveedores: string[]; soloDemo: boolean; puedeConversar: boolean };
 }
+
+export type NivelCliente = 'nuevo' | 'excelente' | 'bueno' | 'regular' | 'riesgoso';
+
+/** Calificación calculada por el servidor según el historial (solo orientativa). */
+export interface Calificacion {
+  estrellas: number | null; // 1 a 5, de media en media; null si es nuevo
+  nivel: NivelCliente;
+  texto: string;
+  motivos: { positivo: boolean; texto: string }[];
+}
+
+export interface Cliente {
+  id_cliente: number;
+  telefono: string;
+  nombre: string;
+  nota: string | null;
+  fecha_registro: string;
+  fecha_ultimo_mensaje: string | null;
+  pedidos: number;
+  pagados: number;
+  rechazados: number;
+  cancelados: number;
+  abandonados: number;
+  total_comprado: number;
+  ultima_compra: string | null;
+  ultimo_pedido: string | null;
+  total_por_pagar: number | null;
+  ultimo_estado: EstadoPedido | null;
+  ultimo_cancelado_por: 'cliente' | 'dueno' | null;
+  calificacion: Calificacion;
+}
+
+export interface DetalleCliente extends Cliente {
+  ultimos_pedidos: { id_pedido: number; estado: EstadoPedido; total: number | null; fecha: string; cancelado_por: 'cliente' | 'dueno' | null }[];
+}
+
+export interface PosiblesCompradores {
+  sinPagar: Cliente[];
+  sinPedido: Cliente[];
+  inactivos: Cliente[];
+  dias: number;
+  diasInactivo: number;
+}

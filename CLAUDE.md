@@ -44,7 +44,9 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 | `scripts/crear-password.js` | `npm run crear-password`: guarda el hash en `.env` y rota `TOKEN_SECRET`. |
 
 ### Base de datos (`gestor_mvp`) — montos en CLP enteros
-- **Clientes**: `telefono` UNIQUE (`lid:<id>` si WhatsApp oculta el número).
+- **Clientes**: `telefono` UNIQUE (`lid:<id>` si WhatsApp oculta el número). `nombre_completo` toma el nombre de perfil
+  de WhatsApp salvo que el dueño lo cambie (`nombre_editado`); `nota` del dueño; `fecha_ultimo_mensaje`: última vez que
+  el bot **atendió** un mensaje suyo (los chats que el bot ignora no se registran).
 - **Productos**: `nombre` UNIQUE, `precio`, `activo` (no se borran; se desactivan).
 - **Pedidos**: `total` (NULL si llegó un comprobante sin pedido previo), `estado`, `motivo_rechazo` y una fecha por
   etapa. Ciclo: `PorPagar` (pidió por el bot) → `Pendiente` (llegó comprobante) → `Aprobado` | `Rechazado`
@@ -69,6 +71,9 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 | PUT | `/api/pedidos/:id/cancelar` · `/mantener` | El dueño cancela (PorPagar/Pendiente/Aprobado) o mantiene un pedido cuya cancelación pidió el cliente. Avisan al cliente. |
 | GET | `/api/pedidos?cancelacion=solicitada` | Pedidos pagados cuyo cliente pidió cancelar (`/resumen` trae `cancelacionesSolicitadas`). |
 | POST | `/api/pedidos/:id/analizar` | Reanaliza el comprobante con IA y espera el resultado. 409 si la IA está desactivada o no hay comprobante. Cada pedido de las listas trae `analisis`. |
+| GET | `/api/clientes` · `/api/clientes/:id` | Clientes con `calificacion` (estrellas 1-5 de media en media, nivel y motivos, calculada por `servicios/clientes.calificar` con el historial: suman pagados, restan rechazados, cancelados sin pagar y por pagar > 3 días). El detalle trae `ultimos_pedidos`. |
+| PUT | `/api/clientes/:id` | `{ nombre?, nota? }` del dueño. |
+| GET | `/api/clientes/posibles` | `sinPagar` (pedido por pagar o canceló sin pagar ≤ 30 días), `sinPedido` (escribió ≤ 30 días sin pedir), `inactivos` (compró, sin pedir hace > 30 días). |
 | GET/POST/PUT | `/api/productos`, `/api/productos/:id` | Catálogo (activos primero, luego por nombre: ese orden numera el menú del bot). |
 | GET/PUT | `/api/configuracion` | Nombre del negocio, datos de transferencia y color de marca (+ `colores_disponibles`). |
 | GET | `/api/resumen` | Conteo por estado, pendientes por sugerencia de la IA, productos activos, ventas de 7 días por día local (`ZONA_HORARIA`, por defecto America/Santiago), productos más vendidos (30 días), estado del bot e `ia: { activa, proveedores }`. |
@@ -95,8 +100,9 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 - `src/app/_layout.tsx`: carga fuentes + `ProveedorSesion` + `Stack.Protected` (sin sesión solo `login`; con sesión `(app)`).
 - `src/app/(app)/_layout.tsx`: `ProveedorNegocio` + menú lateral (`expo-router/drawer`, incluido en expo-router desde
   SDK 56) con cabecera del color del negocio, globos con contadores (se actualizan al abrirlo) y estado del bot.
-  Pantallas: `index` (Inicio), `comprobantes/` (Stack: `index` lista + `[id]` detalle), `ventas`, `estadisticas`,
-  `productos`, `ajustes`. Cada pantalla dibuja su `<Encabezado>` (el del drawer está oculto).
+  Pantallas: `index` (Inicio), `comprobantes/` (Stack: `index` lista + `[id]` detalle), `ventas`, `clientes/` (Stack:
+  lista con búsqueda y filtros + `[id]` ficha con nota), `posibles` (posibles compradores), `estadisticas`,
+  `productos`, `ajustes`. Escribir a un cliente solo **abre el chat** (`wa.me`): el bot no envía mensajes no solicitados. Cada pantalla dibuja su `<Encabezado>` (el del drawer está oculto).
 - Diseño: fondo crema `#fbf7f4`, **color de marca elegido por el negocio** (`useNegocio().acento` / `acentoSuave`),
   verde solo para aprobar, rojo/ámbar solo para alertas. Fuentes Plus Jakarta Sans (títulos, cifras) e Inter (texto)
   vía `<T variante=…>`; con fuentes propias no usar `fontWeight`, usar la familia (`FUENTES`). Importar cada grosor
