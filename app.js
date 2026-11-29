@@ -22,6 +22,10 @@ const { CARPETA_UPLOADS } = require('./config/carpetas');
 function crearApp({ db, auth, bot, ia, origenesCors = [], carpetaUploads = CARPETA_UPLOADS }) {
     const app = express();
     app.disable('x-powered-by');
+    // Detrás de un proxy local (Caddy en el servidor) req.ip sería siempre 127.0.0.1 y 5 fallos de
+    // cualquiera bloquearían el login de todos. Solo se cree X-Forwarded-For si la conexión viene de este
+    // mismo equipo; un cliente de la red o de internet no puede falsearlo.
+    app.set('trust proxy', 'loopback');
 
     if (origenesCors.length > 0) {
         app.use(cors({ origin: origenesCors }));

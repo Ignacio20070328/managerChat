@@ -11,14 +11,9 @@ import { useAccionesPedido } from '@/hooks/use-acciones-pedido';
 import { useDatos } from '@/hooks/use-datos';
 import { imagenProtegida, SesionExpiradaError } from '@/lib/api';
 import { useSesion } from '@/lib/contexto-sesion';
-import { avisar, fechaHora, hace, pesos, telefonoBonito } from '@/lib/formato';
+import { avisar, fechaHora, hace, NOMBRE_ESTADO, pesos, telefonoBonito } from '@/lib/formato';
 import { COLOR_FILA, estadoFila, motivoDe, sugerenciaDe, SUGERENCIAS } from '@/lib/sugerencias';
 import type { Analisis, Pedido, Resumen } from '@/lib/tipos';
-
-const NOMBRE_ESTADO: Record<Pedido['estado'], string> = {
-  PorPagar: 'Esperando pago', Pendiente: 'Por revisar', Aprobado: 'Aprobado', Rechazado: 'Rechazado', Entregado: 'Entregado',
-  Cancelado: 'Cancelado',
-};
 
 /** Revisión de un comprobante: lo que se pidió frente a lo que dice la foto. */
 export default function DetalleComprobante() {

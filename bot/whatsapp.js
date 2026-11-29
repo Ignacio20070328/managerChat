@@ -6,6 +6,7 @@ const { SinPedidoError } = require('../servicios/pedidos');
 const mensajes = require('./mensajes');
 const { analizarEnSegundoPlano } = require('../servicios/analisis');
 const asistente = require('../servicios/asistente');
+const clientes = require('../servicios/clientes');
 
 const SEGUNDOS_RECONOCER_ENVIO = 60; // ventana para reconocer un mensaje propio como enviado por el bot
 
@@ -76,6 +77,15 @@ function crearBot(db) {
 
     const obtenerTelefono = (msg) => telefonoDeChat(msg.from);
 
+    /**
+     * Registra que el cliente interactuó con el bot (para "Clientes" y "Posibles compradores"), con su
+     * nombre de perfil de WhatsApp. Solo se llama si el bot atendió el mensaje. Nunca interrumpe la respuesta.
+     */
+    function registrarContacto(msg, telefono) {
+        clientes.registrarContacto(db, telefono, msg._data?.notifyName)
+            .catch((error) => console.warn('No se pudo registrar el contacto:', error.message));
+    }
+
     async function manejarComprobante(msg) {
         if (!(msg.body || '').toLowerCase().includes('comprobante')) {
             await responder(msg, mensajes.pedirPalabraComprobante).catch(() => {});
@@ -88,11 +98,13 @@ function crearBot(db) {
 
             console.log(`Comprobante registrado: pedido #${idPedido} del cliente ${telefono}${reenvio ? ' (reenvío tras rechazo)' : ''}`);
             await responder(msg, mensajes.comprobanteRecibido(idPedido, total, reenvio));
+            registrarContacto(msg, telefono);
             // Revisión previa con IA (si está configurada); no demora la respuesta al cliente
             analizarEnSegundoPlano(db, idPedido);
         } catch (error) {
             if (error instanceof SinPedidoError) {
                 await responder(msg, await respuestaComprobanteSinPedido(db)).catch(() => {});
+                registrarContacto(msg, await obtenerTelefono(msg));
             } else if (error instanceof ComprobanteInvalidoError) {
                 console.warn('Comprobante rechazado:', error.message);
                 await responder(msg, mensajes.formatoInvalido).catch(() => {});
@@ -107,7 +119,10 @@ function crearBot(db) {
         try {
             const telefono = await obtenerTelefono(msg);
             const respuesta = await procesarTexto(db, telefono, msg.body);
-            if (respuesta) await responder(msg, respuesta);
+            if (respuesta) {
+                await responder(msg, respuesta);
+                registrarContacto(msg, telefono);
+            }
         } catch (error) {
             console.error('Error al responder un mensaje:', error);
             await responder(msg, mensajes.errorInterno).catch(() => {});

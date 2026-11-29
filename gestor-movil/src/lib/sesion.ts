@@ -27,3 +27,21 @@ export async function borrarToken(): Promise<void> {
   }
   await SecureStore.deleteItemAsync(CLAVE_TOKEN);
 }
+
+// Dirección del servidor elegida en la pantalla de inicio de sesión (no es un secreto)
+const CLAVE_SERVIDOR = 'terrychat_servidor';
+
+export async function leerServidor(): Promise<string | null> {
+  if (Platform.OS === 'web') {
+    try { return localStorage.getItem(CLAVE_SERVIDOR); } catch { return null; }
+  }
+  return SecureStore.getItemAsync(CLAVE_SERVIDOR);
+}
+
+export async function guardarServidor(direccion: string): Promise<void> {
+  if (Platform.OS === 'web') {
+    try { localStorage.setItem(CLAVE_SERVIDOR, direccion); } catch {}
+    return;
+  }
+  await SecureStore.setItemAsync(CLAVE_SERVIDOR, direccion);
+}

@@ -29,6 +29,7 @@ const CUENTA_NEGOCIO = '12345678';
 const DATOS_TRANSFERENCIA = `Banco Ejemplo\nCuenta Vista N° ${CUENTA_NEGOCIO}\nRUT 11.111.111-1\nTitular: Mermeladas Terry\npagos@ejemplo.cl`;
 
 const { generarImagenes } = require('./comprobante-ejemplo');
+const clientes = require('../servicios/clientes');
 
 // ---------- Escenario ----------
 
@@ -86,8 +87,10 @@ async function cargar() {
         aprobado2: C('0011200877', 4800, haceDias(1, 17)),
         rechazado: C('0055100912', 5000, haceDias(2, 12), 'Banco Ejemplo', '#0057b8', '98765432'),
     };
-    const entregados = [[6, 2], [5, 1], [5, 3], [4, 2], [2, 1], [1, 3]].map(([dias, n], i) =>
-        ({ clave: `entregado${i}`, dias, items: [item(i % 2 ? 'frambuesa' : 'cereza', n)] }));
+    // [días atrás, cantidad, cliente]: el 20 compra seguido (excelente); el 60 compró hace más de un mes (inactivo)
+    const entregados = [[20, 1, 20], [12, 2, 20], [6, 2, 20], [5, 1, 21], [5, 3, 20], [4, 2, 22], [2, 1, 21], [1, 3, 20],
+        [52, 1, 60], [45, 2, 60]].map(([dias, n, cliente], i) =>
+        ({ clave: `entregado${i}`, dias, cliente, items: [item(i % 2 ? 'frambuesa' : 'cereza', n)] }));
     for (const e of entregados) comprobantes[e.clave] = C(`00${String(30000000 + e.dias * 1000 + e.items[0].cantidad * 7)}`, 0, haceDias(e.dias, 13));
 
     console.log('Generando imágenes de comprobantes…');
@@ -143,7 +146,7 @@ async function cargar() {
 
     console.log('Creando pedidos…');
     // Historial (primero, para que el "original" sea anterior a la "copia")
-    for (const [i, e] of entregados.entries()) await pedido(20 + i, { items: e.items, comprobante: e.clave, etapa: 'Entregado' });
+    for (const e of entregados) await pedido(e.cliente, { items: e.items, comprobante: e.clave, etapa: 'Entregado' });
     await pedido(30, { items: [item('frambuesa', 1), item('cereza', 1)], comprobante: 'original', etapa: 'Entregado' });
     await pedido(31, { items: [item('cereza', 1)], comprobante: 'rechazado', etapa: 'Rechazado', motivo: 'La transferencia fue a otra cuenta' });
     // Por entregar
@@ -156,6 +159,35 @@ async function cargar() {
     // Esperando pago
     await pedido(50, { items: [item('cereza', 3)], pedidoHace: haceMinutos(45) });
     await pedido(51, { items: [item('frambuesa', 1), item('mora', 2)], pedidoHace: haceDias(1, 19) });
+    // Con problemas: además del pago rechazado, dejó un pedido sin pagar hace 5 días
+    await pedido(31, { items: [item('mora', 1)], pedidoHace: haceDias(5, 18) });
+
+    // Clientes y posibles compradores: uno canceló sin pagar y dos escribieron sin pedir
+    const cancelado = await pedido(52, { items: [item('cereza', 2)], pedidoHace: haceDias(3, 12) });
+    await pedidos.cancelarPorCliente(db, tel(52), cancelado);
+    await db.query('UPDATE Pedidos SET fecha_cancelacion = ? WHERE id_pedido = ?', [haceDias(3, 13), cancelado]);
+    for (const [n, dias] of [[70, 1], [71, 9]]) {
+        await clientes.registrarContacto(db, tel(n), null);
+        await db.query('UPDATE Clientes SET fecha_ultimo_mensaje = ? WHERE telefono = ?', [haceDias(dias, 16), tel(n)]);
+    }
+    // Nombres (en WhatsApp llegan del perfil de cada cliente) y una nota del dueño
+    const NOMBRES = {
+        1: 'Camila Rojas', 2: 'Matías González', 4: 'Diego Muñoz', 20: 'Francisca Díaz', 21: 'Joaquín Pérez',
+        22: 'Antonia Soto', 30: 'Benjamín Silva', 31: 'Martina Contreras', 40: 'Tomás Morales', 41: 'Isidora López',
+        50: 'Vicente Araya', 51: 'Florencia Fuentes', 52: 'Agustín Reyes', 60: 'Catalina Vargas', 70: 'Valentina Castro',
+        71: 'Lucas Herrera',
+    };
+    for (const [n, nombre] of Object.entries(NOMBRES)) {
+        await db.query('UPDATE Clientes SET nombre_completo = ? WHERE telefono = ?', [nombre, tel(n)]);
+    }
+    await db.query('UPDATE Clientes SET nota = ? WHERE telefono = ?',
+        ['Compra casi todas las semanas. Prefiere retirar en la tarde.', tel(20)]);
+    // Como si cada uno se hubiera registrado con su primer mensaje o pedido (no hoy)
+    await db.query(
+        `UPDATE Clientes c SET c.fecha_registro = LEAST(
+             COALESCE((SELECT MIN(p.fecha) FROM Pedidos p WHERE p.id_cliente = c.id_cliente), c.fecha_registro),
+             COALESCE(c.fecha_ultimo_mensaje, c.fecha_registro))
+         WHERE c.telefono LIKE ?`, [`${PREFIJO_DEMO}%`]);
 
     const [conteo] = await db.query(
         `SELECT p.estado, COUNT(*) AS n FROM Pedidos p JOIN Clientes c USING (id_cliente)

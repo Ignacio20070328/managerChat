@@ -5,7 +5,7 @@ import Constants from 'expo-constants';
 
 import { Boton, COLORES, Encabezado, EstadoCarga, Pantalla, s as ui, T, Tarjeta } from '@/components/ui';
 import { useDatos } from '@/hooks/use-datos';
-import { API_URL, SesionExpiradaError } from '@/lib/api';
+import { SesionExpiradaError, servidorActual } from '@/lib/api';
 import { useNegocio } from '@/lib/contexto-negocio';
 import { useSesion } from '@/lib/contexto-sesion';
 import { avisar, confirmar, TEXTO_ESTADO_BOT } from '@/lib/formato';
@@ -70,7 +70,7 @@ export default function Ajustes() {
 
         <Tarjeta estilo={{ gap: 2 }}>
           <T variante="fuerte">Acerca de</T>
-          <T variante="suave">Versión {Constants.expoConfig?.version ?? '—'} · Servidor: {API_URL || 'sin configurar'}</T>
+          <T variante="suave">Versión {Constants.expoConfig?.version ?? '—'} · Servidor: {servidorActual() || 'sin configurar'}</T>
         </Tarjeta>
 
         <Boton texto="Cerrar sesión" tipo="peligro" icono="log-out-outline" alPresionar={salir} grande />

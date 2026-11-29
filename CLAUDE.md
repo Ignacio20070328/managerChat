@@ -44,7 +44,9 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 | `scripts/crear-password.js` | `npm run crear-password`: guarda el hash en `.env` y rota `TOKEN_SECRET`. |
 
 ### Base de datos (`gestor_mvp`) — montos en CLP enteros
-- **Clientes**: `telefono` UNIQUE (`lid:<id>` si WhatsApp oculta el número).
+- **Clientes**: `telefono` UNIQUE (`lid:<id>` si WhatsApp oculta el número). `nombre_completo` toma el nombre de perfil
+  de WhatsApp salvo que el dueño lo cambie (`nombre_editado`); `nota` del dueño; `fecha_ultimo_mensaje`: última vez que
+  el bot **atendió** un mensaje suyo (los chats que el bot ignora no se registran).
 - **Productos**: `nombre` UNIQUE, `precio`, `activo` (no se borran; se desactivan).
 - **Pedidos**: `total` (NULL si llegó un comprobante sin pedido previo), `estado`, `motivo_rechazo` y una fecha por
   etapa. Ciclo: `PorPagar` (pidió por el bot) → `Pendiente` (llegó comprobante) → `Aprobado` | `Rechazado`
@@ -69,6 +71,9 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 | PUT | `/api/pedidos/:id/cancelar` · `/mantener` | El dueño cancela (PorPagar/Pendiente/Aprobado) o mantiene un pedido cuya cancelación pidió el cliente. Avisan al cliente. |
 | GET | `/api/pedidos?cancelacion=solicitada` | Pedidos pagados cuyo cliente pidió cancelar (`/resumen` trae `cancelacionesSolicitadas`). |
 | POST | `/api/pedidos/:id/analizar` | Reanaliza el comprobante con IA y espera el resultado. 409 si la IA está desactivada o no hay comprobante. Cada pedido de las listas trae `analisis`. |
+| GET | `/api/clientes` · `/api/clientes/:id` | Clientes con `calificacion` (estrellas 1-5 de media en media, nivel y motivos, calculada por `servicios/clientes.calificar` con el historial: suman pagados, restan rechazados, cancelados sin pagar y por pagar > 3 días). El detalle trae `ultimos_pedidos`. |
+| PUT | `/api/clientes/:id` | `{ nombre?, nota? }` del dueño. |
+| GET | `/api/clientes/posibles` | `sinPagar` (pedido por pagar o canceló sin pagar ≤ 30 días), `sinPedido` (escribió ≤ 30 días sin pedir), `inactivos` (compró, sin pedir hace > 30 días). |
 | GET/POST/PUT | `/api/productos`, `/api/productos/:id` | Catálogo (activos primero, luego por nombre: ese orden numera el menú del bot). |
 | GET/PUT | `/api/configuracion` | Nombre del negocio, datos de transferencia y color de marca (+ `colores_disponibles`). |
 | GET | `/api/resumen` | Conteo por estado, pendientes por sugerencia de la IA, productos activos, ventas de 7 días por día local (`ZONA_HORARIA`, por defecto America/Santiago), productos más vendidos (30 días), estado del bot e `ia: { activa, proveedores }`. |
@@ -95,8 +100,9 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 - `src/app/_layout.tsx`: carga fuentes + `ProveedorSesion` + `Stack.Protected` (sin sesión solo `login`; con sesión `(app)`).
 - `src/app/(app)/_layout.tsx`: `ProveedorNegocio` + menú lateral (`expo-router/drawer`, incluido en expo-router desde
   SDK 56) con cabecera del color del negocio, globos con contadores (se actualizan al abrirlo) y estado del bot.
-  Pantallas: `index` (Inicio), `comprobantes/` (Stack: `index` lista + `[id]` detalle), `ventas`, `estadisticas`,
-  `productos`, `ajustes`. Cada pantalla dibuja su `<Encabezado>` (el del drawer está oculto).
+  Pantallas: `index` (Inicio), `comprobantes/` (Stack: `index` lista + `[id]` detalle), `ventas`, `clientes/` (Stack:
+  lista con búsqueda y filtros + `[id]` ficha con nota), `posibles` (posibles compradores), `estadisticas`,
+  `productos`, `ajustes`. Escribir a un cliente solo **abre el chat** (`wa.me`): el bot no envía mensajes no solicitados. Cada pantalla dibuja su `<Encabezado>` (el del drawer está oculto).
 - Diseño: fondo crema `#fbf7f4`, **color de marca elegido por el negocio** (`useNegocio().acento` / `acentoSuave`),
   verde solo para aprobar, rojo/ámbar solo para alertas. Fuentes Plus Jakarta Sans (títulos, cifras) e Inter (texto)
   vía `<T variante=…>`; con fuentes propias no usar `fontWeight`, usar la familia (`FUENTES`). Importar cada grosor
@@ -126,7 +132,28 @@ npm test                        # pruebas (sin base de datos ni internet)
 cd gestor-movil && npm install  # app: dependencias SOLO aquí, nunca en la raíz
 cp .env.example .env.local      # poner la IP del computador en EXPO_PUBLIC_API_URL
 npx expo start
+
+# APK para instalar en el teléfono (sin Expo Go), en gestor-movil/ y con una cuenta de Expo:
+npx eas-cli@latest login
+npx eas-cli@latest build -p android --profile preview   # perfil de eas.json: APK de distribución interna
 ```
+La dirección del servidor se puede escribir en la pantalla de inicio de sesión (queda guardada en el teléfono), así
+que la APK no queda atada a una IP; `.env.local` no se sube a los servidores de EAS. Sin protocolo, un dominio se
+completa con `https://` y una IP local con `http://…:3000`. **La APK (release) solo acepta HTTPS**: para probar contra el
+computador por wifi usar `npx expo start` (desarrollo). APK local sin EAS: `npx expo prebuild -p android` y en
+`android/`: `./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a` (firmada con la clave de depuración:
+solo para pruebas, no para Play Store).
+
+### Publicar en un servidor (probado en Ubuntu 24.04, AWS Lightsail)
+- Igual que la puesta en marcha (`.env` con `IA_SOLO_DEMO=1`, `crear-password`, `docker compose up -d`), y el proceso
+  como servicio **systemd** (`ExecStart=… node index.js`, `Restart=always`, `User=` sin privilegios). Logs:
+  `journalctl -u <servicio> -f -o cat`. `BOT_DESACTIVADO=1` en `.env` si aún no se vincula WhatsApp.
+- **HTTPS con Caddy** delante (`reverse_proxy localhost:3000`, certificado automático) y un dominio (DuckDNS sirve).
+  Firewall: solo 22, 80 (lo usa Caddy para el certificado) y 443; **nunca abrir el 3000**. `app.js` usa
+  `trust proxy 'loopback'` para que el límite de intentos de login vea la IP real del cliente.
+- Chrome de puppeteer en Ubuntu ≥ 23.10: «No usable sandbox» → perfil de AppArmor con `userns` para
+  `~/.cache/puppeteer/chrome/linux-*/chrome-linux64/chrome` (no usar `--no-sandbox`).
+- Al pegar comandos por SSH, los heredocs pueden romperse: preferir `printf '%s\n' … | sudo tee archivo`.
 
 Después: en la app, **Productos** (cargar catálogo) y **Ajustes** (datos de transferencia).
 
@@ -179,7 +206,8 @@ Hecho:
 7. ✅ Rediseño de la app según la propuesta visual aprobada; genérica para cualquier rubro, color de marca configurable.
 
 Pendiente:
-- Sin HTTPS: en la wifi local la contraseña y el token viajan sin cifrar. Android bloquea HTTP en builds de release.
+- En desarrollo (wifi local, `http://`) la contraseña y el token viajan sin cifrar; el servidor publicado usa HTTPS y
+  la APK no permite `http://`.
 - El límite de intentos vive en memoria y es por IP. Hay una sola contraseña compartida (sin usuarios).
 - Fotos de comprobantes en la **versión web** de la app: `Image` de react-native-web no envía cabeceras, así que
   no se verificó que carguen con el token en web (en Android/iOS sí se envían).

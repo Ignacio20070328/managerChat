@@ -1,6 +1,6 @@
 import { Alert, Platform } from 'react-native';
 
-import type { EstadoBot } from './tipos';
+import type { EstadoBot, EstadoPedido } from './tipos';
 
 export const pesos = (monto: number | null | undefined) =>
   monto == null
@@ -30,6 +30,12 @@ export function diaCorto(dia: string) {
   const [a, m, d] = dia.split('-').map(Number);
   return new Date(a, m - 1, d).toLocaleDateString('es-CL', { weekday: 'short' }).replace('.', '');
 }
+
+/** Nombre de cada estado del pedido, como lo ve el dueño. */
+export const NOMBRE_ESTADO: Record<EstadoPedido, string> = {
+  PorPagar: 'Esperando pago', Pendiente: 'Por revisar', Aprobado: 'Aprobado', Rechazado: 'Rechazado', Entregado: 'Entregado',
+  Cancelado: 'Cancelado',
+};
 
 export const TEXTO_ESTADO_BOT: Record<EstadoBot, { texto: string; textoCorto: string; color: string }> = {
   conectado: { texto: 'Conectado y recibiendo mensajes', textoCorto: 'WhatsApp conectado', color: '#1a7f37' },
