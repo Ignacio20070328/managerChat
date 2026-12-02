@@ -86,12 +86,23 @@ test('código de vinculación: valida el número, exige estar esperando y limita
     await assert.rejects(b.pedirCodigo('56912345678'), (e) => e instanceof ErrorWhatsApp && /Vincular WhatsApp/.test(e.message));
     b.client.emit('qr', 'TEXTO-QR');
     await assert.rejects(b.pedirCodigo('123'), /código de país/);
+    await assert.rejects(b.pedirCodigo('12345678'), /código de país/);
     const pedidos = [];
     b.client.requestPairingCode = async (numero) => { pedidos.push(numero); return 'ABCD1234'; };
     assert.equal(await b.pedirCodigo('+56 9 1234 5678'), 'ABCD1234');
     assert.deepEqual(pedidos, ['56912345678']);
     assert.equal(b.vinculacion().codigo, 'ABCD1234');
     await assert.rejects(b.pedirCodigo('56912345678'), /Espera unos segundos/);
+});
+
+test('número para vincular: un celular chileno sin el 56 se completa; los demás quedan como vienen', () => {
+    const { numeroParaVincular } = require('../bot/whatsapp');
+    assert.equal(numeroParaVincular('912345678'), '56912345678');
+    assert.equal(numeroParaVincular('9 1234 5678'), '56912345678');
+    assert.equal(numeroParaVincular('+56 9 1234 5678'), '56912345678');
+    assert.equal(numeroParaVincular('0056912345678'), '56912345678');
+    assert.equal(numeroParaVincular('5491123456789'), '5491123456789'); // Argentina, ya con código de país
+    assert.equal(numeroParaVincular('812345678'), '812345678');         // no es celular chileno: no se adivina
 });
 
 test('desvincular: solo con WhatsApp conectado; después queda «sin vincular» con un cliente nuevo', async () => {

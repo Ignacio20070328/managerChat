@@ -13,6 +13,15 @@ const SEGUNDOS_RECONOCER_ENVIO = 60; // ventana para reconocer un mensaje propio
 const MINUTOS_PARA_VINCULAR = 5;
 const SEGUNDOS_ENTRE_CODIGOS = 30;
 
+/**
+ * Número para "Vincular con número de teléfono": solo dígitos y con código de país. Un celular chileno escrito
+ * sin el 56 (9 dígitos que empiezan con 9) se completa; sin el código de país WhatsApp rechaza el código.
+ */
+function numeroParaVincular(texto) {
+    const digitos = String(texto ?? '').replace(/\D/g, '').replace(/^00/, '');
+    return /^9\d{8}$/.test(digitos) ? `56${digitos}` : digitos;
+}
+
 /** Error que la API muestra tal cual (ver rutas: /whatsapp). */
 class ErrorWhatsApp extends Error {}
 
@@ -290,8 +299,8 @@ function crearBot(db, { minutosParaVincular = MINUTOS_PARA_VINCULAR } = {}) {
          * (sirve en el mismo teléfono que muestra la app, donde no se puede escanear el QR).
          */
         async pedirCodigo(telefono) {
-            const numero = String(telefono ?? '').replace(/\D/g, '');
-            if (!/^\d{8,15}$/.test(numero)) throw new ErrorWhatsApp('Escribe el número del WhatsApp del negocio con código de país, por ejemplo 56912345678');
+            const numero = numeroParaVincular(telefono);
+            if (!/^\d{10,15}$/.test(numero)) throw new ErrorWhatsApp('Escribe el número del WhatsApp del negocio con código de país, por ejemplo 56912345678');
             if (estado !== 'esperando_qr') throw new ErrorWhatsApp('Primero toca «Vincular WhatsApp» y espera a que aparezca el QR');
             if (Date.now() - ultimoCodigo < SEGUNDOS_ENTRE_CODIGOS * 1000) throw new ErrorWhatsApp('Espera unos segundos antes de pedir otro código');
             ultimoCodigo = Date.now();
@@ -327,4 +336,4 @@ function crearBot(db, { minutosParaVincular = MINUTOS_PARA_VINCULAR } = {}) {
     };
 }
 
-module.exports = { ErrorWhatsApp, MINUTOS_PARA_VINCULAR, crearBot };
+module.exports = { ErrorWhatsApp, MINUTOS_PARA_VINCULAR, crearBot, numeroParaVincular };

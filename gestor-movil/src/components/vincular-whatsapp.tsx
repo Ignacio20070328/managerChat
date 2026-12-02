@@ -12,6 +12,12 @@ import type { VinculacionWhatsApp } from '@/lib/tipos';
 
 const SEGUNDOS_ENTRE_CONSULTAS = 3;
 
+/** Igual que bot/whatsapp.numeroParaVincular: un celular chileno sin el 56 se completa. */
+function numeroParaVincular(texto: string) {
+  const digitos = texto.replace(/\D/g, '').replace(/^00/, '');
+  return /^9\d{8}$/.test(digitos) ? `56${digitos}` : digitos;
+}
+
 /** "ABCD1234" → "ABCD-1234", como lo muestra WhatsApp. */
 const codigoBonito = (codigo: string) => (codigo.length === 8 ? `${codigo.slice(0, 4)}-${codigo.slice(4)}` : codigo);
 
@@ -124,6 +130,8 @@ function Vincular({ datos, ocupado, pedirCodigo }: {
   const [modo, setModo] = useState<'codigo' | 'qr'>('codigo');
   const [telefono, setTelefono] = useState('');
   const minutos = minutosRestantes(datos.vence);
+  const numero = numeroParaVincular(telefono);
+  const numeroValido = /^\d{10,15}$/.test(numero);
 
   return (
     <View style={{ gap: 12 }}>
@@ -153,10 +161,14 @@ function Vincular({ datos, ocupado, pedirCodigo }: {
           <View style={{ gap: 8 }}>
             <T variante="semi">Número del WhatsApp del negocio</T>
             <TextInput style={ui.input} value={telefono} onChangeText={setTelefono} keyboardType="phone-pad"
-              placeholder="Ej: 56912345678" placeholderTextColor={COLORES.textoSuave} accessibilityLabel="Número del WhatsApp del negocio" />
-            <T variante="suave" estilo={{ fontSize: 12 }}>Con código de país (56 en Chile), sin espacios ni «+».</T>
-            <Boton texto="Pedir código" icono="key-outline" cargando={ocupado} desactivado={telefono.replace(/\D/g, '').length < 8}
-              alPresionar={() => pedirCodigo(telefono)} />
+              placeholder="Ej: 9 1234 5678" placeholderTextColor={COLORES.textoSuave} accessibilityLabel="Número del WhatsApp del negocio" />
+            <T variante="suave" estilo={{ fontSize: 12, color: numeroValido ? COLORES.verde : COLORES.textoSuave }}>
+              {numeroValido
+                ? `Se pedirá el código para ${telefonoBonito(numero)}. Debe ser el mismo número de la cuenta donde lo escribas.`
+                : 'Un celular chileno se escribe tal cual (9 1234 5678); de otro país, con su código (ej. 54…).'}
+            </T>
+            <Boton texto="Pedir código" icono="key-outline" cargando={ocupado} desactivado={!numeroValido}
+              alPresionar={() => pedirCodigo(numero)} />
           </View>
         )
       ) : datos.qr ? (
