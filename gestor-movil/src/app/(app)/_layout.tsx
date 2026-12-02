@@ -1,27 +1,29 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { StyleSheet, TouchableOpacity, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import {
   Drawer, DrawerContentScrollView, DrawerItemList, useDrawerStatus, type DrawerContentComponentProps,
 } from 'expo-router/drawer';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { COLORES, FUENTES, T, type NombreIcono } from '@/components/ui';
+import { Boton, COLORES, FUENTES, T, type NombreIcono } from '@/components/ui';
 import { ProveedorNegocio, useNegocio } from '@/lib/contexto-negocio';
 import { useSesion } from '@/lib/contexto-sesion';
-import { confirmar, TEXTO_ESTADO_BOT } from '@/lib/formato';
-import type { Resumen } from '@/lib/tipos';
+import { confirmar, NOMBRE_ROL, TEXTO_ESTADO_BOT } from '@/lib/formato';
+import type { Permiso, Resumen } from '@/lib/tipos';
 
 // Secciones del menú, en orden. `name` es la ruta dentro de src/app/(app)/
 // `contador`: qué cantidad de /resumen se muestra como globo junto al nombre
-const SECCIONES: { name: string; titulo: string; icono: NombreIcono; contador?: 'Pendiente' | 'Aprobado' }[] = [
+// `permiso`: sin él, la sección no aparece en el menú (y el servidor igual rechaza sus datos)
+const SECCIONES: { name: string; titulo: string; icono: NombreIcono; contador?: 'Pendiente' | 'Aprobado'; permiso?: Permiso }[] = [
   { name: 'index', titulo: 'Inicio', icono: 'home-outline' },
-  { name: 'comprobantes', titulo: 'Comprobantes', icono: 'receipt-outline', contador: 'Pendiente' },
-  { name: 'ventas', titulo: 'Ventas y entregas', icono: 'bag-check-outline', contador: 'Aprobado' },
-  { name: 'clientes', titulo: 'Clientes', icono: 'people-outline' },
-  { name: 'posibles', titulo: 'Posibles compradores', icono: 'person-add-outline' },
+  { name: 'comprobantes', titulo: 'Comprobantes', icono: 'receipt-outline', contador: 'Pendiente', permiso: 'ver_pedidos' },
+  { name: 'ventas', titulo: 'Ventas y entregas', icono: 'bag-check-outline', contador: 'Aprobado', permiso: 'ver_pedidos' },
+  { name: 'clientes', titulo: 'Clientes', icono: 'people-outline', permiso: 'ver_clientes' },
+  { name: 'posibles', titulo: 'Posibles compradores', icono: 'person-add-outline', permiso: 'ver_clientes' },
   { name: 'estadisticas', titulo: 'Estadísticas', icono: 'bar-chart-outline' },
-  { name: 'productos', titulo: 'Productos', icono: 'pricetags-outline' },
+  { name: 'productos', titulo: 'Productos', icono: 'pricetags-outline', permiso: 'ver_productos' },
+  { name: 'usuarios', titulo: 'Usuarios', icono: 'id-card-outline', permiso: 'usuarios' },
   { name: 'ajustes', titulo: 'Ajustes', icono: 'settings-outline' },
 ];
 
@@ -32,7 +34,7 @@ const ContextoContadores = createContext<{ contadores: Contadores; setContadores
 });
 
 function ContenidoMenu(props: DrawerContentComponentProps) {
-  const { api, cerrarSesion } = useSesion();
+  const { api, cerrarSesion, usuario } = useSesion();
   const { setContadores } = useContext(ContextoContadores);
   const { config, acento } = useNegocio();
   const { top, bottom } = useSafeAreaInsets();
@@ -64,7 +66,9 @@ function ContenidoMenu(props: DrawerContentComponentProps) {
           <Ionicons name="storefront" size={28} color="#ffffff" />
         </View>
         <T variante="titulo" estilo={{ color: '#ffffff', fontSize: 20 }} lineas={2}>{config?.nombre_negocio ?? ' '}</T>
-        <T estilo={{ color: '#ffffff', opacity: 0.85, fontSize: 13 }}>Pedidos por WhatsApp</T>
+        <T estilo={{ color: '#ffffff', opacity: 0.85, fontSize: 13 }} lineas={1}>
+          {usuario ? `${usuario.nombre} · ${NOMBRE_ROL[usuario.rol]}` : 'Pedidos por WhatsApp'}
+        </T>
       </View>
       <DrawerContentScrollView {...props} contentContainerStyle={{ paddingTop: 10 }}>
         <DrawerItemList {...props} />
@@ -104,6 +108,7 @@ function EtiquetaConGlobo({ titulo, color, contador, colorGlobo }: {
 
 function LayoutConMenu() {
   const { acento, acentoSuave } = useNegocio();
+  const { puede } = useSesion();
   const [contadores, setContadores] = useState<Contadores>({});
   const valorContadores = useMemo(() => ({ contadores, setContadores }), [contadores]);
   return (
@@ -120,7 +125,7 @@ function LayoutConMenu() {
         drawerStyle: { width: 300, borderTopRightRadius: 24, borderBottomRightRadius: 24, overflow: 'hidden' },
         sceneStyle: { backgroundColor: COLORES.fondo },
       }}>
-      {SECCIONES.map(({ name, titulo, icono, contador }) => (
+      {SECCIONES.map(({ name, titulo, icono, contador, permiso }) => (
         <Drawer.Screen
           key={name}
           name={name}
@@ -128,7 +133,7 @@ function LayoutConMenu() {
             title: titulo,
             drawerLabel: titulo,
             drawerIcon: ({ color, size }) => <Ionicons name={icono} size={size} color={color as string} />,
-            drawerItemStyle: { borderRadius: 12 },
+            drawerItemStyle: permiso && !puede(permiso) ? { display: 'none' } : { borderRadius: 12 },
             ...(contador
               ? { drawerLabel: ({ color }) => (
                   <EtiquetaConGlobo titulo={titulo} color={color as string} contador={contador}
@@ -143,15 +148,36 @@ function LayoutConMenu() {
   );
 }
 
+/** Hasta saber quién es el usuario (y qué puede ver) no se muestra el menú. */
+function EsperarUsuario() {
+  const { usuario, errorUsuario, recargarUsuario, cerrarSesion } = useSesion();
+  if (usuario) return <LayoutConMenu />;
+  return (
+    <View style={s.esperando}>
+      {errorUsuario ? (
+        <>
+          <Ionicons name="cloud-offline-outline" size={40} color={COLORES.rojo} />
+          <T variante="suave" estilo={{ textAlign: 'center' }}>{errorUsuario}</T>
+          <Boton texto="Reintentar" tipo="secundario" icono="refresh" alPresionar={recargarUsuario} />
+          <Boton texto="Cerrar sesión" tipo="peligro" alPresionar={() => cerrarSesion()} />
+        </>
+      ) : (
+        <ActivityIndicator size="large" color={COLORES.textoSuave} />
+      )}
+    </View>
+  );
+}
+
 export default function LayoutApp() {
   return (
     <ProveedorNegocio>
-      <LayoutConMenu />
+      <EsperarUsuario />
     </ProveedorNegocio>
   );
 }
 
 const s = StyleSheet.create({
+  esperando: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, backgroundColor: COLORES.fondo },
   cabecera: { paddingHorizontal: 20, paddingBottom: 22, gap: 6 },
   logo: { width: 52, height: 52, borderRadius: 16, backgroundColor: 'rgba(255,255,255,0.18)', alignItems: 'center', justifyContent: 'center', marginBottom: 6 },
   pie: { paddingHorizontal: 20, paddingTop: 14, gap: 12, borderTopWidth: 1, borderTopColor: COLORES.borde },

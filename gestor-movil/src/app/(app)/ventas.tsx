@@ -59,7 +59,7 @@ export default function Ventas() {
 }
 
 function ListaPedidos({ clave, ruta, vacio, icono, fecha, etiquetaFecha }: (typeof PESTANAS)[number]) {
-  const { api } = useSesion();
+  const { api, puede } = useSesion();
   const { datos, setDatos, error, cargando, refrescando, recargar } = useDatos<Pedido[]>(ruta);
   const { cancelar, mantener, procesando: procesandoAccion } = useAccionesPedido();
   const [entregando, setEntregando] = useState<number | null>(null);
@@ -94,6 +94,7 @@ function ListaPedidos({ clave, ruta, vacio, icono, fecha, etiquetaFecha }: (type
     const bloqueado = procesando !== null;
     const cargando = procesando === pedido.id_pedido;
     if (pedido.cancelacion_solicitada && (pedido.estado === 'Pendiente' || pedido.estado === 'Aprobado')) {
+      if (!puede('decidir_pagos')) return undefined;
       return (
         <>
           <Boton texto="Seguir con él" tipo="secundario" estilo={{ flex: 1 }} desactivado={bloqueado} alPresionar={() => alMantener(pedido)} />
@@ -102,13 +103,13 @@ function ListaPedidos({ clave, ruta, vacio, icono, fecha, etiquetaFecha }: (type
         </>
       );
     }
-    if (clave === 'Aprobado') {
+    if (clave === 'Aprobado' && puede('entregar')) {
       return (
         <Boton texto="Marcar entregado" tipo="exito" icono="bag-check" estilo={{ flex: 1 }}
           cargando={cargando} desactivado={bloqueado} alPresionar={() => entregar(pedido)} />
       );
     }
-    if (clave === 'PorPagar') {
+    if (clave === 'PorPagar' && puede('decidir_pagos')) {
       return (
         <Boton texto="Cancelar pedido" tipo="secundario" icono="ban" estilo={{ flex: 1 }}
           cargando={cargando} desactivado={bloqueado} alPresionar={() => alCancelar(pedido)} />

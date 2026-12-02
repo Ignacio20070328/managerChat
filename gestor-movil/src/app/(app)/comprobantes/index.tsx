@@ -80,7 +80,8 @@ export default function ListaComprobantes() {
 function FilaComprobante({ pedido, procesando, bloqueado, alAprobar }: {
   pedido: Pedido; procesando: boolean; bloqueado: boolean; alAprobar: () => void;
 }) {
-  const { token } = useSesion();
+  const { token, puede } = useSesion();
+  const puedeAprobar = puede('decidir_pagos');
   const sugerencia = sugerenciaDe(pedido);
   const estilo = SUGERENCIAS[sugerencia];
   const montoLeido = pedido.analisis?.monto;
@@ -118,7 +119,7 @@ function FilaComprobante({ pedido, procesando, bloqueado, alAprobar }: {
       <View style={s.motivo}>
         <T variante="semi" estilo={{ fontSize: 13 }}>{motivoDe(pedido)}</T>
       </View>
-      {sugerencia === 'aprobar' && pedido.total && !pedido.cancelacion_solicitada ? (
+      {puedeAprobar && sugerencia === 'aprobar' && pedido.total && !pedido.cancelacion_solicitada ? (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Boton texto="Ver detalle" tipo="secundario" alPresionar={abrir} estilo={{ flex: 1 }} desactivado={bloqueado} />
           <Boton texto="Aprobar" tipo="exito" icono="checkmark" alPresionar={alAprobar} estilo={{ flex: 1 }}

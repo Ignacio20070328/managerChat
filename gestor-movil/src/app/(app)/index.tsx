@@ -8,6 +8,7 @@ import { GraficoBarras } from '@/components/grafico-barras';
 import { COLORES, EstadoCarga, T, Tarjeta, type NombreIcono } from '@/components/ui';
 import { useDatos } from '@/hooks/use-datos';
 import { useNegocio } from '@/lib/contexto-negocio';
+import { useSesion } from '@/lib/contexto-sesion';
 import { fechaLarga, pesos, TEXTO_ESTADO_BOT } from '@/lib/formato';
 import type { Resumen } from '@/lib/tipos';
 
@@ -17,6 +18,7 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 export default function Inicio() {
   const { datos, error, cargando, refrescando, recargar } = useDatos<Resumen>('/resumen');
   const { config, acento, acentoSuave } = useNegocio();
+  const { puede } = useSesion();
   const navegacion = useNavigation();
   const { top } = useSafeAreaInsets();
   const bot = datos ? TEXTO_ESTADO_BOT[datos.bot] : null;
@@ -56,7 +58,7 @@ export default function Inicio() {
         <EstadoCarga cargando={cargando} error={error} alReintentar={recargar}>
           {datos ? (
             <>
-              {sinProductos || sinDatosPago ? (
+              {(sinProductos || sinDatosPago) && puede('ajustes') ? (
                 <Tarjeta estilo={{ gap: 10, borderColor: acento, borderWidth: 2 }}>
                   <T variante="fuerte" estilo={{ fontSize: 17 }}>Primeros pasos</T>
                   <T variante="suave">Completa esto para que tus clientes puedan pedir y pagar por WhatsApp.</T>

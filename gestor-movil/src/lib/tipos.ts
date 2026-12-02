@@ -27,6 +27,7 @@ export interface Pedido {
   cancelacion_solicitada: string | null; // el cliente pidió cancelar un pedido ya pagado
   items: ItemPedido[];
   analisis: Analisis | null; // revisión previa con IA (null si no se ha analizado)
+  acciones?: AccionPedido[]; // solo en el detalle: quién lo aprobó, rechazó, entregó…
 }
 
 export interface AlertaAnalisis {
@@ -146,4 +147,27 @@ export interface PosiblesCompradores {
   inactivos: Cliente[];
   dias: number;
   diasInactivo: number;
+}
+
+export type Rol = 'dueno' | 'encargado' | 'ayudante';
+export type Permiso =
+  | 'ver_pedidos' | 'entregar' | 'decidir_pagos' | 'ver_clientes' | 'editar_clientes'
+  | 'ver_productos' | 'editar_productos' | 'ajustes' | 'usuarios';
+
+export interface Usuario {
+  id_usuario: number;
+  usuario: string;
+  nombre: string;
+  rol: Rol;
+  activo: boolean;
+  permisos: Permiso[];
+  fecha_creacion: string;
+  ultimo_acceso: string | null;
+}
+
+/** Quién hizo qué con un pedido (GET /pedidos/:id). */
+export interface AccionPedido {
+  accion: 'aprobado' | 'rechazado' | 'cancelado' | 'mantenido' | 'entregado';
+  usuario: string | null;
+  fecha: string;
 }

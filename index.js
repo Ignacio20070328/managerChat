@@ -15,6 +15,7 @@ const { crearBot } = require('./bot/whatsapp');
 const { prepararCarpeta } = require('./bot/comprobantes');
 const { cadenaDesdeEntorno } = require('./servicios/ia');
 const { recuperarPendientes } = require('./servicios/analisis');
+const { asegurarDueno } = require('./servicios/usuarios');
 
 // Valida IA_PROVEEDORES al arrancar (un nombre mal escrito detiene el servidor con un mensaje claro)
 cadenaDesdeEntorno();
@@ -41,6 +42,19 @@ process.on('unhandledRejection', (motivo) => {
 
 (async () => {
     await prepararCarpeta();
+
+    // Primer dueño (al pasar a usuarios): el usuario "dueno" con la contraseña de ADMIN_PASSWORD_HASH
+    try {
+        if (await asegurarDueno(db, auth.passwordHash)) {
+            console.log('Usuarios: se creó el usuario "dueno" con la contraseña de siempre (ADMIN_PASSWORD_HASH).');
+        }
+    } catch (error) {
+        if (error.code === 'ER_NO_SUCH_TABLE') {
+            console.error('Falta la tabla Usuarios: aplica db/migraciones/2026-12-02-usuarios.sql (ver CLAUDE.md).');
+            process.exit(1);
+        }
+        throw error;
+    }
 
     const bot = botDesactivado ? botApagado : crearBot(db);
     const app = crearApp({ db, auth, bot, origenesCors });

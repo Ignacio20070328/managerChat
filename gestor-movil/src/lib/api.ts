@@ -48,13 +48,14 @@ export class ErrorDeApi extends Error {
 
 const SIN_CONEXION = 'No se pudo conectar con el servidor. Revisa la dirección y tu conexión a internet.';
 
-export async function login(password: string): Promise<string> {
+/** Usuario vacío: el servidor entiende "dueno" (como antes de que hubiera usuarios). */
+export async function login(usuario: string, password: string): Promise<string> {
   let respuesta: Response;
   try {
     respuesta = await fetch(`${servidor}/api/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ password }),
+      body: JSON.stringify({ ...(usuario.trim() ? { usuario: usuario.trim().toLowerCase() } : {}), password }),
     });
   } catch {
     throw new Error(SIN_CONEXION);

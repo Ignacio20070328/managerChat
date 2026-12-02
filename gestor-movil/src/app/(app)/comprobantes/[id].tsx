@@ -6,19 +6,20 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { AvisoCancelacion } from '@/components/tarjeta-pedido';
 import { ModalRechazo } from '@/components/modal-rechazo';
-import { Boton, COLORES, Encabezado, EstadoCarga, Insignia, Pantalla, T, Tarjeta } from '@/components/ui';
+import { Boton, COLORES, Encabezado, EstadoCarga, Insignia, Pantalla, T, Tarjeta, type NombreIcono } from '@/components/ui';
 import { useAccionesPedido } from '@/hooks/use-acciones-pedido';
 import { useDatos } from '@/hooks/use-datos';
 import { imagenProtegida, SesionExpiradaError } from '@/lib/api';
 import { useSesion } from '@/lib/contexto-sesion';
 import { avisar, fechaHora, hace, NOMBRE_ESTADO, pesos, telefonoBonito } from '@/lib/formato';
 import { COLOR_FILA, estadoFila, motivoDe, sugerenciaDe, SUGERENCIAS } from '@/lib/sugerencias';
-import type { Analisis, Pedido, Resumen } from '@/lib/tipos';
+import type { AccionPedido, Analisis, Pedido, Resumen } from '@/lib/tipos';
 
 /** Revisión de un comprobante: lo que se pidió frente a lo que dice la foto. */
 export default function DetalleComprobante() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { token, api } = useSesion();
+  const { token, api, puede } = useSesion();
+  const decide = puede('decidir_pagos');
   const { datos: pedido, setDatos, error, cargando, refrescando, recargar } = useDatos<Pedido>(`/pedidos/${id}`);
   const resumen = useDatos<Resumen>('/resumen');
   const { aprobar, rechazar, cancelar, mantener, procesando } = useAccionesPedido();
@@ -53,7 +54,7 @@ export default function DetalleComprobante() {
       <Encabezado volver titulo={`Pedido #${id}`}
         subtitulo={pedido ? `${telefonoBonito(pedido.telefono)} · recibido ${hace(pedido.fecha_comprobante)}` : undefined} />
 
-      <Pantalla refrescando={refrescando} alRefrescar={recargar} espacioInferior={pendiente ? 120 : 32}>
+      <Pantalla refrescando={refrescando} alRefrescar={recargar} espacioInferior={pendiente && decide ? 120 : 32}>
         <EstadoCarga cargando={cargando} error={error} alReintentar={recargar}>
           {pedido ? (
             <>
@@ -67,13 +68,13 @@ export default function DetalleComprobante() {
               {pendiente && pedido.cancelacion_solicitada ? (
                 <Tarjeta estilo={{ gap: 10 }}>
                   <AvisoCancelacion pedido={pedido} />
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                  {decide ? <View style={{ flexDirection: 'row', gap: 10 }}>
                     <Boton texto="Seguir con él" tipo="secundario" estilo={{ flex: 1 }} desactivado={procesando !== null}
                       alPresionar={async () => { if (await mantener(pedido)) recargar(); }} />
                     <Boton texto="Cancelar pedido" tipo="peligro" icono="ban" estilo={{ flex: 1 }}
                       cargando={procesando === pedido.id_pedido} desactivado={procesando !== null}
                       alPresionar={async () => { if (await cancelar(pedido)) router.back(); }} />
-                  </View>
+                  </View> : null}
                 </Tarjeta>
               ) : null}
 
@@ -112,26 +113,32 @@ export default function DetalleComprobante() {
                       : iaActiva ? 'Este comprobante aún no se revisa con IA.'
                       : 'La revisión con IA no está activada en el servidor. Revisa la foto con atención.'}
                   </T>
-                  {iaActiva && pendiente ? (
+                  {iaActiva && pendiente && decide ? (
                     <Boton texto={pedido.analisis ? 'Reintentar' : 'Revisar con IA'} tipo="secundario" icono="sparkles-outline"
                       alPresionar={analizar} cargando={analizando} />
                   ) : null}
                 </Tarjeta>
               )}
 
-              {pedido.analisis?.estado === 'completado' && iaActiva && pendiente ? (
+              {pedido.analisis?.estado === 'completado' && iaActiva && pendiente && decide ? (
                 <TouchableOpacity onPress={analizar} disabled={analizando} accessibilityRole="button" style={{ alignSelf: 'center', padding: 8 }}>
                   <T variante="semi" estilo={{ color: COLORES.textoSuave, fontSize: 13, textDecorationLine: 'underline' }}>
                     {analizando ? 'Revisando de nuevo…' : 'Volver a revisar con IA'}
                   </T>
                 </TouchableOpacity>
               ) : null}
+
+              {pedido.acciones?.length ? <Historial acciones={pedido.acciones} /> : null}
+
+              {pendiente && !decide ? (
+                <T variante="suave" estilo={{ textAlign: 'center' }}>Aprobar o rechazar pagos lo hace el dueño o un encargado.</T>
+              ) : null}
             </>
           ) : null}
         </EstadoCarga>
       </Pantalla>
 
-      {pedido && pendiente ? (
+      {pedido && pendiente && decide ? (
         <View style={[s.acciones, { paddingBottom: bottom + 14 }]}>
           <Boton texto="Rechazar" tipo="peligro" icono="close" grande estilo={{ flex: 1 }}
             alPresionar={() => setRechazando(true)} desactivado={procesando !== null} />
@@ -154,6 +161,35 @@ export default function DetalleComprobante() {
       <ModalRechazo visible={rechazando} idPedido={pedido?.id_pedido ?? null}
         alCancelar={() => setRechazando(false)} alConfirmar={alRechazar} />
     </View>
+  );
+}
+
+const TEXTO_ACCION: Record<AccionPedido['accion'], { texto: string; icono: NombreIcono; color: string }> = {
+  aprobado: { texto: 'Aprobó el pago', icono: 'checkmark-circle', color: COLORES.verde },
+  rechazado: { texto: 'Rechazó el pago', icono: 'close-circle', color: COLORES.rojo },
+  cancelado: { texto: 'Canceló el pedido', icono: 'ban', color: COLORES.rojo },
+  mantenido: { texto: 'Decidió seguir con el pedido', icono: 'refresh-circle', color: COLORES.textoMedio },
+  entregado: { texto: 'Lo marcó como entregado', icono: 'bag-check', color: COLORES.verde },
+};
+
+/** Quién hizo qué con este pedido. */
+function Historial({ acciones }: { acciones: AccionPedido[] }) {
+  return (
+    <Tarjeta estilo={{ gap: 8 }}>
+      <T variante="etiqueta">Historial</T>
+      {acciones.map((a, i) => {
+        const t = TEXTO_ACCION[a.accion] ?? { texto: a.accion, icono: 'ellipse' as NombreIcono, color: COLORES.textoSuave };
+        return (
+          <View key={`${a.accion}-${i}`} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <Ionicons name={t.icono} size={18} color={t.color} />
+            <T estilo={{ flex: 1, fontSize: 14 }}>
+              <T variante="fuerte" estilo={{ fontSize: 14 }}>{a.usuario ?? 'Usuario eliminado'}</T> · {t.texto.toLowerCase()}
+            </T>
+            <T variante="suave" estilo={{ fontSize: 12 }}>{fechaHora(a.fecha)}</T>
+          </View>
+        );
+      })}
+    </Tarjeta>
   );
 }
 

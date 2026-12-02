@@ -17,7 +17,8 @@ const MAX_FOTOS_MENU = 10;
 
 /** Catálogo que el bot envía cuando el cliente escribe "menu". */
 export default function Productos() {
-  const { api, token } = useSesion();
+  const { api, token, puede } = useSesion();
+  const edita = puede('editar_productos');
   const { acento, acentoSuave } = useNegocio();
   const { bottom } = useSafeAreaInsets();
   const { datos, setDatos, error, cargando, refrescando, recargar, actualizar } = useDatos<Producto[]>('/productos');
@@ -76,7 +77,7 @@ export default function Productos() {
           ) : null}
 
           {[...enVenta, ...ocultos].map((p) => (
-            <TouchableOpacity key={p.id_producto} onPress={() => setEditando(p)} accessibilityRole="button" accessibilityLabel={`Editar ${p.nombre}`}>
+            <TouchableOpacity key={p.id_producto} onPress={() => setEditando(p)} disabled={!edita} accessibilityRole="button" accessibilityLabel={`Editar ${p.nombre}`}>
               <Tarjeta estilo={[s.fila, !p.activo && { opacity: 0.65 }]}>
                 {p.foto && token ? (
                   <View>
@@ -98,7 +99,7 @@ export default function Productos() {
                   <T variante="cifra" estilo={{ fontSize: 16 }}>{pesos(p.precio)}</T>
                 </View>
                 <View style={{ alignItems: 'center', gap: 2 }}>
-                  <Switch value={p.activo} onValueChange={() => alternar(p)} disabled={cambiando === p.id_producto}
+                  <Switch value={p.activo} onValueChange={() => alternar(p)} disabled={!edita || cambiando === p.id_producto}
                     trackColor={{ true: COLORES.verde, false: '#c9bfc3' }} thumbColor="#ffffff"
                     accessibilityLabel={`${p.nombre} a la venta`} />
                   <T variante="semi" estilo={{ fontSize: 11, color: COLORES.textoSuave }}>{p.activo ? 'A la venta' : 'Oculto'}</T>
@@ -109,11 +110,13 @@ export default function Productos() {
         </EstadoCarga>
       </Pantalla>
 
-      <TouchableOpacity style={[s.flotante, { backgroundColor: acento, bottom: bottom + 20, shadowColor: acento }]}
-        onPress={() => setEditando('nuevo')} accessibilityRole="button" accessibilityLabel="Agregar producto">
-        <Ionicons name="add" size={22} color="#ffffff" />
-        <T variante="fuerte" estilo={{ color: '#ffffff', fontSize: 16 }}>Agregar producto</T>
-      </TouchableOpacity>
+      {edita ? (
+        <TouchableOpacity style={[s.flotante, { backgroundColor: acento, bottom: bottom + 20, shadowColor: acento }]}
+          onPress={() => setEditando('nuevo')} accessibilityRole="button" accessibilityLabel="Agregar producto">
+          <Ionicons name="add" size={22} color="#ffffff" />
+          <T variante="fuerte" estilo={{ color: '#ffffff', fontSize: 16 }}>Agregar producto</T>
+        </TouchableOpacity>
+      ) : null}
 
       {editando ? (
         <FormularioProducto producto={editando === 'nuevo' ? undefined : editando}

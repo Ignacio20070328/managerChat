@@ -1,15 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, TextInput, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 
 import { COLORES, FUENTES, s as ui, T } from '@/components/ui';
 import { login, normalizarServidor, servidorActual, servidorParaMostrar, usarServidor } from '@/lib/api';
+import { guardarUltimoUsuario, leerUltimoUsuario } from '@/lib/sesion';
 
 // Antes de iniciar sesión todavía no se conoce el color elegido por el negocio
 const COLOR = '#a3133f';
 
 export function PantallaLogin({ alIngresar, aviso }: { alIngresar: (token: string) => void; aviso?: string | null }) {
+  const [usuario, setUsuario] = useState('');
   const [password, setPassword] = useState('');
+  // El último usuario que entró en este teléfono (así solo se escribe la contraseña)
+  useEffect(() => {
+    leerUltimoUsuario().then((u) => { if (u) setUsuario((actual) => actual || u); }).catch(() => {});
+  }, []);
   // Dirección del servidor: se muestra sin lo que se completa solo (protocolo y puerto por defecto)
   const [servidor, setServidor] = useState(servidorParaMostrar(servidorActual()));
   const [verServidor, setVerServidor] = useState(!servidorActual());
@@ -29,7 +35,8 @@ export function PantallaLogin({ alIngresar, aviso }: { alIngresar: (token: strin
     setCargando(true);
     setError(null);
     try {
-      const token = await login(password);
+      const token = await login(usuario, password);
+      if (usuario.trim()) await guardarUltimoUsuario(usuario.trim().toLowerCase()).catch(() => {});
       setPassword('');
       alIngresar(token);
     } catch (e) {
@@ -56,6 +63,20 @@ export function PantallaLogin({ alIngresar, aviso }: { alIngresar: (token: strin
             <T variante="semi" estilo={{ color: COLORES.ambar, flex: 1 }}>{aviso}</T>
           </View>
         ) : null}
+
+        <T variante="semi">Usuario</T>
+        <TextInput
+          style={ui.input}
+          value={usuario}
+          onChangeText={setUsuario}
+          placeholder="Ej: luis (el dueño: dueno)"
+          placeholderTextColor={COLORES.textoSuave}
+          autoCapitalize="none"
+          autoCorrect={false}
+          autoComplete="username"
+          editable={!cargando}
+          accessibilityLabel="Usuario"
+        />
 
         <T variante="semi">Contraseña</T>
         <View style={s.campo}>

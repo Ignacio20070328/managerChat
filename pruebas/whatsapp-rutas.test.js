@@ -1,23 +1,13 @@
 // Rutas /api/whatsapp con un bot falso (sin navegador ni base de datos).
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { crearApp } = require('../app');
-const { crearToken, hashearPassword } = require('../lib/auth');
 const { ErrorWhatsApp } = require('../bot/whatsapp');
+const { conApp } = require('./ayuda-app');
 
-const SECRETO = 'secreto-de-prueba-'.repeat(3);
-
+/** Pide como dueño (o sin sesión), con la forma que usaban estas pruebas. */
 async function conServidor(bot, fn) {
-    const app = crearApp({ db: null, auth: { secreto: SECRETO, passwordHash: hashearPassword('x'.repeat(10)) }, bot });
-    const servidor = app.listen(0, '127.0.0.1');
-    await new Promise((r) => servidor.once('listening', r));
-    const base = `http://127.0.0.1:${servidor.address().port}/api`;
-    const pedir = (ruta, metodo = 'GET', cuerpo, { sinToken = false } = {}) => fetch(`${base}${ruta}`, {
-        method: metodo,
-        headers: { ...(sinToken ? {} : { Authorization: `Bearer ${crearToken(SECRETO)}` }), 'Content-Type': 'application/json' },
-        body: cuerpo ? JSON.stringify(cuerpo) : undefined,
-    });
-    try { await fn(pedir); } finally { servidor.close(); }
+    await conApp({ bot }, ({ pedir }) => fn((ruta, metodo = 'GET', cuerpo, { sinToken = false } = {}) =>
+        pedir(`/api${ruta}`, { rol: sinToken ? undefined : 'dueno', metodo, cuerpo })));
 }
 
 const botFalso = (extra = {}) => ({

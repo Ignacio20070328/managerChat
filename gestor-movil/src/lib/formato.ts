@@ -1,6 +1,6 @@
 import { Alert, Platform } from 'react-native';
 
-import type { EstadoBot, EstadoPedido } from './tipos';
+import type { EstadoBot, EstadoPedido, Rol } from './tipos';
 
 export const pesos = (monto: number | null | undefined) =>
   monto == null
@@ -30,6 +30,15 @@ export function diaCorto(dia: string) {
   const [a, m, d] = dia.split('-').map(Number);
   return new Date(a, m - 1, d).toLocaleDateString('es-CL', { weekday: 'short' }).replace('.', '');
 }
+
+export const NOMBRE_ROL: Record<Rol, string> = { dueno: 'Dueño', encargado: 'Encargado', ayudante: 'Ayudante' };
+
+/** Qué puede hacer cada rol, en palabras (igual que servicios/usuarios.PERMISOS del servidor). */
+export const DESCRIPCION_ROL: Record<Rol, string> = {
+  dueno: 'Todo: pagos, productos, clientes, Ajustes, WhatsApp y usuarios.',
+  encargado: 'Revisa pagos (aprueba, rechaza, cancela), entrega pedidos y atiende clientes. No cambia productos ni Ajustes.',
+  ayudante: 'Ve los pedidos y los marca como entregados. No ve clientes ni decide pagos.',
+};
 
 /** Nombre de cada estado del pedido, como lo ve el dueño. */
 export const NOMBRE_ESTADO: Record<EstadoPedido, string> = {

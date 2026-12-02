@@ -15,6 +15,7 @@ import type { DetalleCliente } from '@/lib/tipos';
 export default function FichaCliente() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { datos: cliente, setDatos, error, cargando, refrescando, recargar } = useDatos<DetalleCliente>(`/clientes/${id}`);
+  const { puede } = useSesion();
 
   return (
     <View style={{ flex: 1 }}>
@@ -51,7 +52,7 @@ export default function FichaCliente() {
                   alPresionar={() => abrirWhatsApp(cliente.telefono)} />
               ) : null}
 
-              <FormularioCliente key={cliente.id_cliente} cliente={cliente} alGuardar={setDatos} />
+              {puede('editar_clientes') ? <FormularioCliente key={cliente.id_cliente} cliente={cliente} alGuardar={setDatos} /> : null}
 
               <Tarjeta estilo={{ gap: 4 }}>
                 <T variante="etiqueta" estilo={{ marginBottom: 6 }}>Últimos pedidos</T>

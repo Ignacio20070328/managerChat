@@ -9,11 +9,12 @@ import { useDatos } from '@/hooks/use-datos';
 import { SesionExpiradaError, servidorActual } from '@/lib/api';
 import { useNegocio } from '@/lib/contexto-negocio';
 import { useSesion } from '@/lib/contexto-sesion';
-import { avisar, confirmar } from '@/lib/formato';
+import { avisar, confirmar, DESCRIPCION_ROL, NOMBRE_ROL, TEXTO_ESTADO_BOT } from '@/lib/formato';
 import type { Configuracion, Resumen } from '@/lib/tipos';
 
 export default function Ajustes() {
-  const { cerrarSesion } = useSesion();
+  const { cerrarSesion, puede } = useSesion();
+  const administra = puede('ajustes');
   const config = useDatos<Configuracion>('/configuracion');
   const resumen = useDatos<Resumen>('/resumen');
 
@@ -26,7 +27,8 @@ export default function Ajustes() {
     <View style={{ flex: 1 }}>
       <Encabezado titulo="Ajustes" />
       <Pantalla refrescando={config.refrescando} alRefrescar={() => { config.recargar(); resumen.recargar(); }}>
-        <EstadoCarga cargando={config.cargando} error={config.error} alReintentar={config.recargar}>
+        <MiCuenta />
+        {administra ? <EstadoCarga cargando={config.cargando} error={config.error} alReintentar={config.recargar}>
           {config.datos ? (
             // key: si llegan datos nuevos del servidor, el formulario se reinicia con ellos
             <FormularioNegocio
@@ -43,10 +45,10 @@ export default function Ajustes() {
               alGuardar={config.setDatos}
             />
           ) : null}
-        </EstadoCarga>
+        </EstadoCarga> : null}
 
         <T variante="etiqueta" estilo={{ marginTop: 8 }}>Conexiones</T>
-        <VincularWhatsApp />
+        {administra ? <VincularWhatsApp /> : <EstadoWhatsApp />}
         <Tarjeta estilo={s.filaEstado}>
           <Ionicons name="sparkles" size={24} color={ia?.activa ? COLORES.verde : COLORES.textoSuave} />
           <View style={{ flex: 1 }}>
@@ -70,6 +72,81 @@ export default function Ajustes() {
         <Boton texto="Cerrar sesión" tipo="peligro" icono="log-out-outline" alPresionar={salir} grande />
       </Pantalla>
     </View>
+  );
+}
+
+/** Quién está usando la app y cambiar la propia contraseña (todos los roles). */
+function MiCuenta() {
+  const { usuario, api, ingresar } = useSesion();
+  const [abierto, setAbierto] = useState(false);
+  const [actual, setActual] = useState('');
+  const [nueva, setNueva] = useState('');
+  const [repetida, setRepetida] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  if (!usuario) return null;
+
+  const valido = actual.length > 0 && nueva.length >= 10 && nueva === repetida;
+  const cerrar = () => { setAbierto(false); setActual(''); setNueva(''); setRepetida(''); };
+  const guardar = async () => {
+    setGuardando(true);
+    try {
+      const { token } = await api<{ token: string }>('/yo/password', { metodo: 'PUT', cuerpo: { actual, nueva } });
+      await ingresar(token); // las otras sesiones de este usuario quedaron cerradas; esta sigue con el token nuevo
+      cerrar();
+      avisar('Contraseña cambiada', 'Si tenías la app abierta en otro teléfono, ahí tendrás que volver a ingresar.');
+    } catch (e) {
+      if (!(e instanceof SesionExpiradaError)) avisar('No se pudo cambiar', e instanceof Error ? e.message : undefined);
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <>
+      <T variante="etiqueta">Mi cuenta</T>
+      <Tarjeta estilo={{ gap: 10 }}>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+          <Ionicons name="person-circle-outline" size={34} color={COLORES.textoMedio} />
+          <View style={{ flex: 1 }}>
+            <T variante="fuerte">{usuario.nombre}</T>
+            <T variante="suave">Usuario: {usuario.usuario} · {NOMBRE_ROL[usuario.rol]}</T>
+          </View>
+        </View>
+        <T variante="suave" estilo={{ fontSize: 12 }}>{DESCRIPCION_ROL[usuario.rol]}</T>
+        {abierto ? (
+          <View style={{ gap: 8 }}>
+            <TextInput style={ui.input} value={actual} onChangeText={setActual} secureTextEntry autoCapitalize="none"
+              placeholder="Contraseña actual" placeholderTextColor={COLORES.textoSuave} accessibilityLabel="Contraseña actual" />
+            <TextInput style={ui.input} value={nueva} onChangeText={setNueva} secureTextEntry autoCapitalize="none"
+              placeholder="Nueva (mínimo 10 caracteres)" placeholderTextColor={COLORES.textoSuave} accessibilityLabel="Nueva contraseña" />
+            <TextInput style={ui.input} value={repetida} onChangeText={setRepetida} secureTextEntry autoCapitalize="none"
+              placeholder="Repite la nueva" placeholderTextColor={COLORES.textoSuave} accessibilityLabel="Repite la nueva contraseña" />
+            {repetida && nueva !== repetida ? <T variante="suave" estilo={{ color: COLORES.rojo, fontSize: 12 }}>No coinciden.</T> : null}
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Boton texto="Cancelar" tipo="secundario" estilo={{ flex: 1 }} alPresionar={cerrar} desactivado={guardando} />
+              <Boton texto="Cambiar" icono="key-outline" estilo={{ flex: 1 }} alPresionar={guardar} cargando={guardando} desactivado={!valido} />
+            </View>
+          </View>
+        ) : (
+          <Boton texto="Cambiar mi contraseña" tipo="secundario" icono="key-outline" alPresionar={() => setAbierto(true)} />
+        )}
+      </Tarjeta>
+    </>
+  );
+}
+
+/** Para quien no administra: solo el estado de WhatsApp, sin acciones. */
+function EstadoWhatsApp() {
+  const { datos } = useDatos<Resumen>('/resumen');
+  const bot = datos ? TEXTO_ESTADO_BOT[datos.bot] : null;
+  return (
+    <Tarjeta estilo={s.filaEstado}>
+      <Ionicons name="logo-whatsapp" size={26} color={bot?.color ?? COLORES.textoSuave} />
+      <View style={{ flex: 1 }}>
+        <T variante="fuerte">WhatsApp del negocio</T>
+        <T estilo={{ fontSize: 14, color: bot?.color ?? COLORES.textoSuave }}>{bot?.textoCorto ?? 'Consultando…'}</T>
+      </View>
+    </Tarjeta>
   );
 }
 

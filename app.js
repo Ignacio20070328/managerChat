@@ -1,12 +1,7 @@
 const express = require('express');
 const cors = require('cors');
-const {
-    MAX_INTENTOS,
-    crearLimitadorDeIntentos,
-    crearToken,
-    requiereSesion,
-    verificarPassword
-} = require('./lib/auth');
+const { MAX_INTENTOS, crearLimitadorDeIntentos, crearToken, requiereSesion } = require('./lib/auth');
+const usuariosServicio = require('./servicios/usuarios');
 const { ErrorApi } = require('./lib/errores');
 const { RUTA_FOTO_PRODUCTO, crearRutas } = require('./rutas');
 const { CARPETA_UPLOADS } = require('./config/carpetas');
@@ -18,8 +13,9 @@ const { CARPETA_UPLOADS } = require('./config/carpetas');
  * @param auth   { secreto, passwordHash } (lib/auth.leerConfiguracion)
  * @param bot    { estado(), notificar(telefono, texto) }
  * @param origenesCors  orígenes web con permiso CORS (la app nativa no lo necesita)
+ * @param usuarios      { autenticar, buscarParaSesion } (servicios/usuarios; las pruebas pasan uno falso)
  */
-function crearApp({ db, auth, bot, ia, origenesCors = [], carpetaUploads = CARPETA_UPLOADS }) {
+function crearApp({ db, auth, bot, ia, origenesCors = [], carpetaUploads = CARPETA_UPLOADS, usuarios = usuariosServicio }) {
     const app = express();
     app.disable('x-powered-by');
     // Detrás de un proxy local (Caddy en el servidor) req.ip sería siempre 127.0.0.1 y 5 fallos de
@@ -42,25 +38,29 @@ function crearApp({ db, auth, bot, ia, origenesCors = [], carpetaUploads = CARPE
     });
 
     const limitador = crearLimitadorDeIntentos();
-    app.post('/api/login', (req, res) => {
+    // { usuario, password }. Sin usuario se entiende "dueno": la APK anterior (solo contraseña) sigue entrando.
+    app.post('/api/login', async (req, res) => {
         const ip = req.ip;
         if (limitador.bloqueado(ip)) {
             return res.status(429).json({
                 error: `Demasiados intentos fallidos (${MAX_INTENTOS}). Espera 15 minutos.`
             });
         }
-        if (!verificarPassword(req.body?.password, auth.passwordHash)) {
+        const nombre = req.body?.usuario || usuariosServicio.USUARIO_DUENO_INICIAL;
+        const usuario = await usuarios.autenticar(db, nombre, req.body?.password);
+        if (!usuario) {
             limitador.registrarFallo(ip);
             console.warn(`Intento de login fallido desde ${ip}`);
-            return res.status(401).json({ error: 'Contraseña incorrecta' });
+            return res.status(401).json({ error: 'Usuario o contraseña incorrectos' });
         }
         limitador.limpiar(ip);
-        res.json({ token: crearToken(auth.secreto) });
+        const { version_sesion: version, ...publico } = usuario;
+        res.json({ token: crearToken(auth.secreto, { idUsuario: usuario.id_usuario, version }), usuario: publico });
     });
 
     // --- Todo lo demás exige sesión ---
-    const conSesion = requiereSesion(auth.secreto);
-    app.use('/api', conSesion, crearRutas({ db, bot, ia }));
+    const conSesion = requiereSesion(auth.secreto, (id, version) => usuarios.buscarParaSesion(db, id, version));
+    app.use('/api', conSesion, crearRutas({ db, bot, ia, secreto: auth.secreto }));
     app.use('/uploads', conSesion, express.static(carpetaUploads));
 
     // Ruta de la API (ya autenticada) que no existe

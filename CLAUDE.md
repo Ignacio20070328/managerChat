@@ -35,13 +35,14 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 | `bot/conversacion.js` | `procesarTexto(db, telefono, texto)` → respuesta o `null`. No depende de WhatsApp. |
 | `bot/comprobantes.js` | Valida la imagen y la registra con el pedido en una transacción (archivo + fila, todo o nada). |
 | `bot/mensajes.js` | **Todos** los textos que reciben los clientes. |
-| `lib/auth.js` | Hash scrypt, tokens HMAC de 30 días, límite de intentos de login. |
+| `lib/auth.js` | Hash scrypt, tokens HMAC de 30 días por usuario (`{ u, s: versión de sesión }`), límite de intentos de login, `requiereSesion` (deja `req.usuario`). |
+| `servicios/usuarios.js` | Usuarios y roles (`PERMISOS`: dueño todo; encargado pagos/entregas/clientes; ayudante ver pedidos y entregar), `asegurarDueno` (al arrancar crea `dueno` con `ADMIN_PASSWORD_HASH` si no hay dueño activo), `registrarAccion`/`accionesDePedido` (quién aprobó, rechazó, entregó…). |
 | `config/db.js` | Pool `mysql2/promise`. **Fechas en UTC** (`timezone: 'Z'` + `time_zone '+00:00'`). |
 | `db/schema.sql` | Esquema completo (con reglas CHECK de cada etapa del pedido). Docker lo carga solo al crear el volumen. |
 | `db/init/02-permisos-app.sh` | Al crear la base, deja al usuario de la app con **solo `SELECT, INSERT, UPDATE, DELETE`**. |
 | `db/migraciones/` | Cambios para bases ya creadas. Se aplican **como root** y **después de `npm run respaldo`**. |
 | `scripts/respaldo.js`, `scripts/restaurar.js` | `npm run respaldo` (base + fotos en `respaldos/`, guarda los últimos 10) y `npm run restaurar -- <nombre>` (respalda el estado actual antes de reemplazar). |
-| `scripts/crear-password.js` | `npm run crear-password`: guarda el hash en `.env` y rota `TOKEN_SECRET`. |
+| `scripts/crear-password.js` | `npm run crear-password`: contraseña del **dueño** (recuperar acceso): guarda el hash en `.env`, rota `TOKEN_SECRET` (cierra todas las sesiones) y, si la base ya tiene usuarios, se la pone al usuario `dueno` (y lo reactiva como dueño). |
 
 ### Base de datos (`gestor_mvp`) — montos en CLP enteros
 - **Clientes**: `telefono` UNIQUE (`lid:<id>` si WhatsApp oculta el número). `nombre_completo` toma el nombre de perfil
@@ -59,15 +60,20 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
   `direccion_retiro`, `horario_atencion`, `preguntas_frecuentes`). `color_marca` solo acepta
   los de `COLORES_MARCA` (servicios/configuracion.js), todos con contraste ≥ 5:1 con texto blanco; la API los entrega
   en `colores_disponibles`.
+- **Usuarios**: `usuario` UNIQUE (minúsculas), `nombre`, `password_hash`, `rol` (dueno/encargado/ayudante), `activo`,
+  `version_sesion` (sube al cambiar contraseña o rol o al desactivar: cierra sus sesiones). Siempre queda ≥ 1 dueño activo
+  y nadie se quita a sí mismo el rol ni el acceso. **RegistroAcciones**: `id_usuario`, `id_pedido`, `accion`, `fecha`.
 - **AnalisisComprobante**: 1:1 con el pedido (reanalizar la reemplaza): `estado` (procesando/completado/fallido),
   `proveedor`, datos leídos (monto, bancos, cuenta, titular, N° de operación, fecha), `alertas` JSON y `sugerencia`.
 
-### API (todo con `Authorization: Bearer <token>` salvo el login)
+### API (todo con `Authorization: Bearer <token>` salvo el login; cada ruta exige un permiso del rol → 403)
 | Método | Ruta | Descripción |
 |---|---|---|
-| POST | `/api/login` | `{ password }` → `{ token }`. 429 tras 5 fallos por IP en 15 min. Pública. |
+| POST | `/api/login` | `{ usuario, password }` → `{ token, usuario }` (sin `usuario` = `dueno`, como la APK antigua). 429 tras 5 fallos por IP en 15 min. Pública. |
+| GET · PUT | `/api/yo` · `/api/yo/password` `{ actual, nueva }` | Usuario de la sesión con sus `permisos`; cambiar la propia contraseña (cierra sus otras sesiones y devuelve un token nuevo). |
+| GET/POST/PUT | `/api/usuarios`, `/api/usuarios/:id` | Solo el dueño (permiso `usuarios`): listar, crear `{ usuario, nombre, rol, password }`, cambiar `{ nombre?, rol?, activo?, password? }`. |
 | GET | `/api/pedidos?estado=` | Lista por estado con `items`. Lo que espera acción, más antiguo primero; historial (máx. 100), más reciente primero. |
-| GET | `/api/pedidos/:id` | Un pedido con `items`. |
+| GET | `/api/pedidos/:id` | Un pedido con `items` y `acciones` (quién lo aprobó, rechazó, entregó, canceló). |
 | PUT | `/api/pedidos/:id/aprobar` · `/rechazar` `{ motivo }` · `/entregar` | Transiciones atómicas (409 si el estado no corresponde). Aprobar y rechazar avisan al cliente y devuelven `notificado`. |
 | PUT | `/api/pedidos/:id/cancelar` · `/mantener` | El dueño cancela (PorPagar/Pendiente/Aprobado) o mantiene un pedido cuya cancelación pidió el cliente. Avisan al cliente. |
 | GET | `/api/pedidos?cancelacion=solicitada` | Pedidos pagados cuyo cliente pidió cancelar (`/resumen` trae `cancelacionesSolicitadas`). |
@@ -117,6 +123,8 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 - `src/components/ui.tsx`: `COLORES`, `FUENTES`, `T`, `Encabezado`, `Pantalla`, `Tarjeta`, `Boton` (primario/exito/
   peligro/secundario), `Insignia`, `EstadoCarga`. `src/lib/sugerencias.ts`: textos y colores de las sugerencias de la
   IA y la tabla «Pedido vs. Comprobante». `src/hooks/use-acciones-pedido.ts`: aprobar/rechazar con confirmación.
+- Usuarios: `useSesion().usuario` (de `/yo`) y `puede(permiso)`: el menú oculta las secciones sin permiso y cada pantalla
+  oculta sus acciones (el servidor igual responde 403). Pantalla `usuarios` (solo dueño) y «Mi cuenta» en Ajustes.
 - `src/lib/`: `api.ts`, `contexto-sesion.tsx` (`useSesion().api` cierra la sesión ante un 401), `contexto-negocio.tsx`,
   `sesion.ts` (token en `expo-secure-store`; web: `localStorage`), `formato.ts`, `tipos.ts`.
 - `src/hooks/use-datos.ts`: carga datos, los recarga al volver a la pantalla; `recargar` (con indicador) y `actualizar` (silencioso).
@@ -215,7 +223,7 @@ Hecho:
 Pendiente:
 - En desarrollo (wifi local, `http://`) la contraseña y el token viajan sin cifrar; el servidor publicado usa HTTPS y
   la APK no permite `http://`.
-- El límite de intentos vive en memoria y es por IP. Hay una sola contraseña compartida (sin usuarios).
+- El límite de intentos vive en memoria y es por IP.
 - Fotos de comprobantes en la **versión web** de la app: `Image` de react-native-web no envía cabeceras, así que
   no se verificó que carguen con el token en web (en Android/iOS sí se envían).
 - La app no se probó en un teléfono real tras la reestructuración (solo TypeScript, lint y compilación de Android).

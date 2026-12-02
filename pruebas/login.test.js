@@ -1,36 +1,40 @@
 const { test } = require('node:test');
 const assert = require('node:assert');
-const { crearApp } = require('../app');
-const { hashearPassword, MAX_INTENTOS } = require('../lib/auth');
+const { MAX_INTENTOS } = require('../lib/auth');
+const { PASSWORD, conApp } = require('./ayuda-app');
 
-// La app sin base de datos ni bot: el login no los usa
-async function conServidor(fn) {
-    const app = crearApp({
-        db: null,
-        auth: { secreto: 'secreto-de-prueba-'.repeat(3), passwordHash: hashearPassword('correcta-123') },
-        bot: { estado: () => 'desactivado', notificar: async () => false },
-    });
-    const servidor = app.listen(0, '127.0.0.1');
-    await new Promise((r) => servidor.once('listening', r));
-    try {
-        await fn(`http://127.0.0.1:${servidor.address().port}`);
-    } finally {
-        servidor.close();
-    }
-}
-
-const login = (base, password, ipCliente) => fetch(`${base}/api/login`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...(ipCliente && { 'X-Forwarded-For': ipCliente }) },
-    body: JSON.stringify({ password }),
+const login = (pedir, cuerpo, ipCliente) => pedir('/api/login', {
+    metodo: 'POST', cuerpo, cabeceras: ipCliente ? { 'X-Forwarded-For': ipCliente } : {},
 });
 
 test('login detrás de un proxy local: los fallos de un cliente no bloquean a los demás', async () => {
-    await conServidor(async (base) => {
+    await conApp({}, async ({ pedir }) => {
         for (let i = 0; i < MAX_INTENTOS; i++) {
-            assert.equal((await login(base, 'mala', '203.0.113.7')).status, 401);
+            assert.equal((await login(pedir, { usuario: 'dueno', password: 'mala' }, '203.0.113.7')).status, 401);
         }
-        assert.equal((await login(base, 'mala', '203.0.113.7')).status, 429, 'el que falló queda bloqueado');
-        assert.equal((await login(base, 'correcta-123', '198.51.100.2')).status, 200, 'otro cliente puede entrar');
+        assert.equal((await login(pedir, { usuario: 'dueno', password: 'mala' }, '203.0.113.7')).status, 429, 'el que falló queda bloqueado');
+        assert.equal((await login(pedir, { usuario: 'dueno', password: PASSWORD }, '198.51.100.2')).status, 200, 'otro cliente puede entrar');
+    });
+});
+
+test('login con usuario: devuelve el token y el usuario con sus permisos, sin datos internos', async () => {
+    await conApp({}, async ({ pedir }) => {
+        const r = await login(pedir, { usuario: 'ayudante', password: PASSWORD });
+        assert.equal(r.status, 200);
+        const { token, usuario } = await r.json();
+        assert.ok(token);
+        assert.equal(usuario.rol, 'ayudante');
+        assert.ok(usuario.permisos.includes('entregar') && !usuario.permisos.includes('decidir_pagos'));
+        assert.equal(usuario.version_sesion, undefined);
+        assert.equal(usuario.password_hash, undefined);
+    });
+});
+
+test('login sin usuario entra como «dueno» (la APK anterior solo enviaba la contraseña)', async () => {
+    await conApp({}, async ({ pedir }) => {
+        const r = await login(pedir, { password: PASSWORD });
+        assert.equal(r.status, 200);
+        assert.equal((await r.json()).usuario.rol, 'dueno');
+        assert.equal((await login(pedir, { usuario: 'otro', password: PASSWORD })).status, 401);
     });
 });
