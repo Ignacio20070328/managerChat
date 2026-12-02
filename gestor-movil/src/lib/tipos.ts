@@ -60,6 +60,7 @@ export interface Producto {
   nombre: string;
   descripcion: string | null;
   precio: number;
+  foto: string | null; // ruta en el servidor (/uploads/productos/…), se pide con el token
   activo: boolean;
 }
 

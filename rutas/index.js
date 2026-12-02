@@ -85,6 +85,14 @@ function crearRutas({ db, bot, ia = cadenaDesdeEntorno() }) {
         res.status(201).json(await productos.crear(db, req.body || {}));
     });
 
+    // Foto del producto: { imagen: base64 } (la app la manda recortada y achicada)
+    r.put('/productos/:id/foto', express.json({ limit: '8mb' }), async (req, res) => {
+        res.json(await productos.guardarFoto(db, idValido(req.params.id, 'ID de producto'), req.body?.imagen));
+    });
+    r.delete('/productos/:id/foto', async (req, res) => {
+        res.json(await productos.quitarFoto(db, idValido(req.params.id, 'ID de producto')));
+    });
+
     r.put('/productos/:id', async (req, res) => {
         res.json(await productos.actualizar(db, idValido(req.params.id, 'ID de producto'), req.body || {}));
     });
@@ -144,4 +152,7 @@ function crearRutas({ db, bot, ia = cadenaDesdeEntorno() }) {
     return r;
 }
 
-module.exports = { crearRutas };
+/** Ruta que trae su propio lector de JSON (app.js no le aplica el límite de 10 KB). */
+const RUTA_FOTO_PRODUCTO = /^\/api\/productos\/\d+\/foto\/?$/;
+
+module.exports = { RUTA_FOTO_PRODUCTO, crearRutas };

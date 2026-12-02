@@ -29,6 +29,23 @@ module.exports = {
         return `🛍️ *${nombreNegocio}* — productos disponibles:\n\n${listaCatalogo(productos)}\n\n${comoPedir(productos)}`;
     },
 
+    // Menú con fotos: encabezado, una foto por producto (con este texto) y el cierre con los que no tienen foto
+    catalogoEncabezado: (nombreNegocio) => `🛍️ *${nombreNegocio}* — productos disponibles:`,
+
+    fotoProducto(producto, numero) {
+        const descripcion = (producto.descripcion ?? '').replace(/\s*\(ejemplo\)\s*/i, '').trim();
+        return `*${numero}. ${producto.nombre}* — ${pesos(producto.precio)}` +
+            (descripcion ? `\n${descripcion}` : '') + `\nPara pedir: *${numero}x1*`;
+    },
+
+    /** @param sinFoto productos (con su número del menú) que no se enviaron como foto */
+    catalogoCierre(sinFoto, productos) {
+        const otros = sinFoto.length
+            ? `Otros productos:\n${sinFoto.map(({ producto, numero }) => `*${numero}.* ${producto.nombre} — ${pesos(producto.precio)}`).join('\n')}\n\n`
+            : '';
+        return `${otros}🛒 ${comoPedir(productos)}`;
+    },
+
     // Primer mensaje de un cliente (o uno que el bot no entiende): saludo + catálogo + cómo comprar
     bienvenida(productos, nombreNegocio) {
         if (productos.length === 0) {

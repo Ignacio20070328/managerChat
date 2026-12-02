@@ -1,4 +1,4 @@
-const { Client, LocalAuth } = require('whatsapp-web.js');
+const { Client, LocalAuth, MessageMedia } = require('whatsapp-web.js');
 const qrcode = require('qrcode-terminal');
 const { ComprobanteInvalidoError, registrarComprobante } = require('./comprobantes');
 const { procesarTexto, respuestaComprobanteSinPedido } = require('./conversacion');
@@ -124,12 +124,35 @@ function crearBot(db, { minutosParaVincular = MINUTOS_PARA_VINCULAR } = {}) {
         }
     }
 
+    /** Envía en orden las partes de una respuesta (el menú con fotos). Si una foto falla, va su texto solo. */
+    async function enviarPartes(msg, partes) {
+        for (const [i, parte] of partes.entries()) {
+            if (parte.foto) {
+                try {
+                    const media = MessageMedia.fromFilePath(parte.foto);
+                    registrarEnvio(msg.from, parte.texto); // la leyenda llega como cuerpo del mensaje propio
+                    await client.sendMessage(msg.from, media, { caption: parte.texto });
+                    continue;
+                } catch (error) {
+                    console.warn('No se pudo enviar la foto de un producto:', error.message);
+                }
+            }
+            if (i === 0) {
+                await responder(msg, parte.texto);
+            } else {
+                registrarEnvio(msg.from, parte.texto);
+                await client.sendMessage(msg.from, parte.texto);
+            }
+        }
+    }
+
     async function manejarTexto(msg) {
         try {
             const telefono = await obtenerTelefono(msg);
             const respuesta = await procesarTexto(db, telefono, msg.body);
             if (respuesta) {
-                await responder(msg, respuesta);
+                if (respuesta.partes) await enviarPartes(msg, respuesta.partes);
+                else await responder(msg, respuesta);
                 registrarContacto(msg, telefono);
             }
         } catch (error) {

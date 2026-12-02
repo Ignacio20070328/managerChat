@@ -32,6 +32,8 @@ CREATE TABLE IF NOT EXISTS Productos (
     nombre          VARCHAR(80)   NOT NULL,
     descripcion     VARCHAR(255)  NULL,
     precio          INT UNSIGNED  NOT NULL,
+    -- Archivo de la foto en public/uploads/productos/ (nombre aleatorio); el bot la envía con el menú
+    foto            VARCHAR(120)  NULL,
     activo          TINYINT(1)    NOT NULL DEFAULT 1,
     fecha_creacion  DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id_producto),

@@ -8,7 +8,7 @@ const {
     verificarPassword
 } = require('./lib/auth');
 const { ErrorApi } = require('./lib/errores');
-const { crearRutas } = require('./rutas');
+const { RUTA_FOTO_PRODUCTO, crearRutas } = require('./rutas');
 const { CARPETA_UPLOADS } = require('./config/carpetas');
 
 /**
@@ -30,7 +30,10 @@ function crearApp({ db, auth, bot, ia, origenesCors = [], carpetaUploads = CARPE
     if (origenesCors.length > 0) {
         app.use(cors({ origin: origenesCors }));
     }
-    app.use(express.json({ limit: '10kb' }));
+    // JSON chico para todo, salvo la subida de fotos de productos: esa ruta lee su cuerpo (más grande)
+    // recién después de verificar la sesión (rutas/index.js)
+    const jsonChico = express.json({ limit: '10kb' });
+    app.use((req, res, next) => (RUTA_FOTO_PRODUCTO.test(req.path) ? next() : jsonChico(req, res, next)));
 
     // --- Rutas públicas ---
     // Página de verificación: abrir http://<IP>:3000 en el navegador confirma que el servidor responde

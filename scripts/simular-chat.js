@@ -112,8 +112,13 @@ if (!esTelefonoDemo(telefono)) {
             try {
                 const respuesta = await procesarTexto(db, telefono, texto);
                 const ms = Date.now() - inicio;
-                console.log(respuesta
-                    ? `Bot: ${respuesta.replace(/\n/g, '\n     ')}${ms > 300 ? `   (${(ms / 1000).toFixed(1)} s)` : ''}\n`
+                // El menú con fotos llega en partes; aquí la foto se muestra como 📷 y su leyenda
+                const textos = respuesta?.partes
+                    ? respuesta.partes.map((p) => (p.foto ? `📷 [foto] ${p.texto}` : p.texto))
+                    : respuesta ? [respuesta] : [];
+                for (const t of textos) console.log(`Bot: ${t.replace(/\n/g, '\n     ')}`);
+                console.log(textos.length
+                    ? `${ms > 300 ? `     (${(ms / 1000).toFixed(1)} s)` : ''}`
                     : 'Bot: (no responde a este mensaje)\n');
             } catch (error) {
                 console.log(`Bot: (error: ${String(error.message).replace(/nvapi-[A-Za-z0-9_-]+/g, '[clave]')})\n`);

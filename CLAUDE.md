@@ -47,7 +47,8 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 - **Clientes**: `telefono` UNIQUE (`lid:<id>` si WhatsApp oculta el número). `nombre_completo` toma el nombre de perfil
   de WhatsApp salvo que el dueño lo cambie (`nombre_editado`); `nota` del dueño; `fecha_ultimo_mensaje`: última vez que
   el bot **atendió** un mensaje suyo (los chats que el bot ignora no se registran).
-- **Productos**: `nombre` UNIQUE, `precio`, `activo` (no se borran; se desactivan).
+- **Productos**: `nombre` UNIQUE, `precio`, `activo` (no se borran; se desactivan), `foto` (archivo aleatorio en
+  `public/uploads/productos/`: protegido con sesión y dentro de los respaldos; la API entrega `/uploads/productos/<archivo>`).
 - **Pedidos**: `total` (NULL si llegó un comprobante sin pedido previo), `estado`, `motivo_rechazo` y una fecha por
   etapa. Ciclo: `PorPagar` (pidió por el bot) → `Pendiente` (llegó comprobante) → `Aprobado` | `Rechazado`
   → `Entregado`, o `Cancelado` (`cancelado_por` cliente/dueño, `fecha_cancelacion`). Máximo un `PorPagar` por
@@ -75,6 +76,7 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 | PUT | `/api/clientes/:id` | `{ nombre?, nota? }` del dueño. |
 | GET | `/api/clientes/posibles` | `sinPagar` (pedido por pagar o canceló sin pagar ≤ 30 días), `sinPedido` (escribió ≤ 30 días sin pedir), `inactivos` (compró, sin pedir hace > 30 días). |
 | GET/POST/PUT | `/api/productos`, `/api/productos/:id` | Catálogo (activos primero, luego por nombre: ese orden numera el menú del bot). |
+| PUT · DELETE | `/api/productos/:id/foto` | `{ imagen: base64 }` (JPG/PNG/WebP reconocido por sus bytes, máx. 5 MB; reemplaza y borra la anterior) o quitarla. Es la única ruta con JSON de hasta 8 MB, leído **después** de verificar la sesión (`RUTA_FOTO_PRODUCTO`); el resto, 10 KB. |
 | GET/PUT | `/api/configuracion` | Nombre del negocio, datos de transferencia y color de marca (+ `colores_disponibles`). |
 | GET | `/api/resumen` | Conteo por estado, pendientes por sugerencia de la IA, productos activos, ventas de 7 días por día local (`ZONA_HORARIA`, por defecto America/Santiago), productos más vendidos (30 días), estado del bot e `ia: { activa, proveedores }`. |
 | GET | `/api/whatsapp` | `{ estado, qr, codigo, vence, numero }`; el QR va como PNG (data URL), nunca su texto. |
@@ -82,7 +84,9 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
 | GET | `/uploads/<archivo>` | Foto del comprobante (con token). |
 
 ### Bot (solo chats individuales; ignora grupos, estados y mensajes propios)
-- Comandos: `menu`/`catalogo`/`productos`/`precios`/`pedir`/`comprar` → catálogo numerado; `1x2, 2x1` → crea el
+- Comandos: `menu`/`catalogo`/`productos`/`precios`/`pedir`/`comprar` → catálogo numerado (si hay productos con foto:
+  encabezado, una foto por producto con nombre, precio y código `Nx1` —máx. `MAX_FOTOS_MENU`, 10— y un cierre con el
+  resto en texto; `respuestaCatalogo` devuelve `{ partes }` y `bot/whatsapp.js` las envía en orden); `1x2, 2x1` → crea el
   pedido y envía total + datos de transferencia; `estado` → último pedido; `ayuda`; foto con la palabra "comprobante"; `cancelar` / "cancelar mi pedido" / "ya no
   quiero mi pedido" → sin pagar: pide «sí» y lo cancela; pagado: marca `cancelacion_solicitada` y avisa que el dueño
   lo contactará. Las respuestas «sí»/«no» a una propuesta o cancelación se atienden antes que los comandos.
@@ -104,7 +108,8 @@ Cliente (WhatsApp) ─▶ bot/whatsapp.js ─▶ bot/conversacion.js (menu, pedi
   SDK 56) con cabecera del color del negocio, globos con contadores (se actualizan al abrirlo) y estado del bot.
   Pantallas: `index` (Inicio), `comprobantes/` (Stack: `index` lista + `[id]` detalle), `ventas`, `clientes/` (Stack:
   lista con búsqueda y filtros + `[id]` ficha con nota), `posibles` (posibles compradores), `estadisticas`,
-  `productos`, `ajustes`. Escribir a un cliente solo **abre el chat** (`wa.me`): el bot no envía mensajes no solicitados. Cada pantalla dibuja su `<Encabezado>` (el del drawer está oculto).
+  `productos` (foto por producto: galería o cámara con `expo-image-picker`, recorte cuadrado y achicada a 1024 px JPEG con
+  `expo-image-manipulator` en `src/lib/foto-producto.ts` antes de subirla), `ajustes` (incluye vincular WhatsApp). Escribir a un cliente solo **abre el chat** (`wa.me`): el bot no envía mensajes no solicitados. Cada pantalla dibuja su `<Encabezado>` (el del drawer está oculto).
 - Diseño: fondo crema `#fbf7f4`, **color de marca elegido por el negocio** (`useNegocio().acento` / `acentoSuave`),
   verde solo para aprobar, rojo/ámbar solo para alertas. Fuentes Plus Jakarta Sans (títulos, cifras) e Inter (texto)
   vía `<T variante=…>`; con fuentes propias no usar `fontWeight`, usar la familia (`FUENTES`). Importar cada grosor

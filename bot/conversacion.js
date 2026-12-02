@@ -50,6 +50,27 @@ function parsearItems(texto) {
     return [...texto.matchAll(ITEM)].map((m) => ({ numero: Number(m[1]), cantidad: Number(m[2]) }));
 }
 
+const MAX_FOTOS_MENU = 10; // más fotos serían demasiados mensajes seguidos: el resto va en texto
+
+/**
+ * Respuesta a "menu". Sin fotos: el catálogo en un solo texto. Con fotos: { partes: [{ texto } | { foto, texto }] }
+ * (encabezado, una foto por producto con su nombre, precio y código, y el cierre con cómo pedir).
+ * `foto` es la ruta en disco; bot/whatsapp.js la envía como imagen con `texto` de leyenda.
+ */
+function respuestaCatalogo(lista, nombreNegocio) {
+    const numerados = lista.map((producto, i) => ({ producto, numero: i + 1, foto: productos.archivoFoto(producto) }));
+    const conFoto = numerados.filter((p) => p.foto).slice(0, MAX_FOTOS_MENU);
+    if (conFoto.length === 0) return mensajes.catalogo(lista, nombreNegocio);
+    const sinFoto = numerados.filter((p) => !conFoto.includes(p));
+    return {
+        partes: [
+            { texto: mensajes.catalogoEncabezado(nombreNegocio) },
+            ...conFoto.map((p) => ({ foto: p.foto, texto: mensajes.fotoProducto(p.producto, p.numero) })),
+            { texto: mensajes.catalogoCierre(sinFoto, lista) },
+        ],
+    };
+}
+
 /**
  * @param asistente  servicio del asistente de IA (inyectable en pruebas). Responde lo que no es un comando,
  *                   solo si el dueño lo activó en Ajustes; si no, el bot sigue sin responder conversaciones.
@@ -69,7 +90,7 @@ async function procesarTexto(db, telefono, texto, { asistente = asistenteServici
             productos.listar(db, { soloActivos: true }),
             configuracion.obtener(db)
         ]);
-        return mensajes.catalogo(lista, config.nombre_negocio);
+        return respuestaCatalogo(lista, config.nombre_negocio);
     }
     if (comando === 'estado') {
         return mensajes.estadoPedido(await pedidos.ultimoDelCliente(db, telefono));
@@ -111,4 +132,6 @@ async function respuestaComprobanteSinPedido(db) {
     return mensajes.comprobanteSinPedido(lista, config.nombre_negocio);
 }
 
-module.exports = { detectarComando, parsearItems, procesarTexto, respuestaComprobanteSinPedido };
+module.exports = {
+    MAX_FOTOS_MENU, detectarComando, parsearItems, procesarTexto, respuestaCatalogo, respuestaComprobanteSinPedido
+};
